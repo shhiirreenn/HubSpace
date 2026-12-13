@@ -64,6 +64,7 @@ export default function App() {
     sendChecklistStepReminder,
     sendTestEmail,
     clearEmailHistory,
+    clearSampleData,
     updateDepartment,
     addTask,
     updateTask,
@@ -394,6 +395,7 @@ export default function App() {
                 onMergeYearlyProjects={mergeYearlyProjects}
                 onMergeBrainDump={mergeBrainDumpItems}
                 onRestoreWorkspace={restoreFullBackup}
+                onClearSampleData={clearSampleData}
               />
             )}
 

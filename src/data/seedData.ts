@@ -1,5 +1,12 @@
 import type { WorkspaceState } from '../types';
 
+export const SAMPLE_DATA_IDS = {
+  tasks: ['task-1', 'task-2', 'task-3', 'task-4', 'task-5', 'task-6', 'task-7'],
+  calendarEvents: ['ev-1', 'ev-2', 'ev-3', 'ev-4'],
+  yearlyProjects: ['yp-1', 'yp-2', 'yp-3'],
+  brainDump: ['bd-1', 'bd-2', 'bd-3'],
+} as const;
+
 function addDaysISO(base: Date, days: number): string {
   const d = new Date(base);
   d.setDate(d.getDate() + days);

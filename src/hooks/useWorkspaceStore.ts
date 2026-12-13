@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createSeedWorkspace } from '../data/seedData';
+import { createSeedWorkspace, SAMPLE_DATA_IDS } from '../data/seedData';
 import type {
   BrainDumpItem,
   CalendarEvent,
@@ -1618,6 +1618,57 @@ export function useWorkspaceStore() {
     }));
   };
 
+  const clearSampleData = () => {
+    const taskSampleSet = new Set<string>(SAMPLE_DATA_IDS.tasks);
+    const eventSampleSet = new Set<string>(SAMPLE_DATA_IDS.calendarEvents);
+    const yearlySampleSet = new Set<string>(SAMPLE_DATA_IDS.yearlyProjects);
+    const dumpSampleSet = new Set<string>(SAMPLE_DATA_IDS.brainDump);
+
+    const current = stateRef.current;
+    const removedTasks = current.tasks.filter((t) => taskSampleSet.has(t.id));
+    const removedEvents = current.calendarEvents.filter((e) => eventSampleSet.has(e.id));
+    const removedYearly = current.yearlyProjects.filter((p) => yearlySampleSet.has(p.id));
+    const removedDump = current.brainDump.filter((b) => dumpSampleSet.has(b.id));
+
+    const total =
+      removedTasks.length +
+      removedEvents.length +
+      removedYearly.length +
+      removedDump.length;
+
+    if (total === 0) {
+      return { tasks: 0, yearlyProjects: 0, brainDump: 0, total: 0 };
+    }
+
+    const now = new Date().toISOString();
+    const tombstones: Record<string, string> = {};
+    for (const id of [
+      ...SAMPLE_DATA_IDS.tasks,
+      ...SAMPLE_DATA_IDS.calendarEvents,
+      ...SAMPLE_DATA_IDS.yearlyProjects,
+      ...SAMPLE_DATA_IDS.brainDump,
+    ]) {
+      tombstones[id] = now;
+    }
+
+    setState((prev) => ({
+      ...prev,
+      tasks: prev.tasks.filter((t) => !taskSampleSet.has(t.id)),
+      calendarEvents: prev.calendarEvents.filter((e) => !eventSampleSet.has(e.id)),
+      yearlyProjects: prev.yearlyProjects.filter((p) => !yearlySampleSet.has(p.id)),
+      brainDump: prev.brainDump.filter((b) => !dumpSampleSet.has(b.id)),
+      deletedIds: { ...(prev.deletedIds ?? {}), ...tombstones },
+      settings: markDirty(prev),
+    }));
+
+    return {
+      tasks: removedTasks.length,
+      yearlyProjects: removedYearly.length,
+      brainDump: removedDump.length,
+      total,
+    };
+  };
+
   return {
     state,
     isOnline,
@@ -1635,6 +1686,7 @@ export function useWorkspaceStore() {
     sendChecklistStepReminder,
     sendTestEmail,
     clearEmailHistory,
+    clearSampleData,
     updateDepartment,
     addTask,
     updateTask,
