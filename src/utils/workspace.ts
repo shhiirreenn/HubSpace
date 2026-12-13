@@ -57,8 +57,34 @@ export function normalizeToTime24(raw: unknown): string {
   const str = String(raw).trim();
   if (!str) return '';
 
-  // Plain HH:mm or HH:mm:ss
-  const plainMatch = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(str);
+  // 12-hour format with optional minutes, e.g. "12pm", "12 pm", "9:30am", "9.30 p.m."
+  const ampmMatch = /^(\d{1,2})(?:[:.](\d{1,2}))?\s*(a\.?m\.?|p\.?m\.?)$/i.exec(str);
+  if (ampmMatch) {
+    let h = Number(ampmMatch[1]);
+    const m = ampmMatch[2] !== undefined ? Number(ampmMatch[2]) : 0;
+    const period = ampmMatch[3].replace(/\./g, '').toLowerCase();
+    if (h >= 1 && h <= 12 && m >= 0 && m <= 59) {
+      if (period === 'am' && h === 12) h = 0;
+      if (period === 'pm' && h !== 12) h += 12;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+  }
+
+  // Compact 3- or 4-digit 12-hour format, e.g. "930am", "1230pm"
+  const compactAmpmMatch = /^(\d{1,2})(\d{2})\s*(a\.?m\.?|p\.?m\.?)$/i.exec(str);
+  if (compactAmpmMatch) {
+    let h = Number(compactAmpmMatch[1]);
+    const m = Number(compactAmpmMatch[2]);
+    const period = compactAmpmMatch[3].replace(/\./g, '').toLowerCase();
+    if (h >= 1 && h <= 12 && m >= 0 && m <= 59) {
+      if (period === 'am' && h === 12) h = 0;
+      if (period === 'pm' && h !== 12) h += 12;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    }
+  }
+
+  // Plain 24-hour HH:mm, HH.mm, or HH:mm:ss
+  const plainMatch = /^(\d{1,2})[:.](\d{2})(?::\d{2})?$/.exec(str);
   if (plainMatch) {
     const h = Number(plainMatch[1]);
     const m = Number(plainMatch[2]);
@@ -67,16 +93,12 @@ export function normalizeToTime24(raw: unknown): string {
     }
   }
 
-  // 12-hour format like "2:30 PM"
-  const ampmMatch = /^(\d{1,2}):(\d{2})\s*(am|pm)$/i.exec(str);
-  if (ampmMatch) {
-    let h = Number(ampmMatch[1]);
-    const m = Number(ampmMatch[2]);
-    const period = ampmMatch[3].toLowerCase();
-    if (h >= 1 && h <= 12 && m >= 0 && m <= 59) {
-      if (period === 'am' && h === 12) h = 0;
-      if (period === 'pm' && h !== 12) h += 12;
-      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  // Single hour number like "9" or "14"
+  const hourOnlyMatch = /^(\d{1,2})$/.exec(str);
+  if (hourOnlyMatch) {
+    const h = Number(hourOnlyMatch[1]);
+    if (h >= 0 && h <= 23) {
+      return `${String(h).padStart(2, '0')}:00`;
     }
   }
 
@@ -101,9 +123,19 @@ export function formatTime12h(time24: string): string {
   const h24 = Number(parts[0]);
   const min = parts[1].padStart(2, '0');
   if (Number.isNaN(h24)) return '';
-  const period = h24 >= 12 ? 'PM' : 'AM';
+  const period = h24 >= 12 ? 'pm' : 'am';
   const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return `${h12}:${min} ${period}`;
+  return `${h12}:${min}${period}`;
+}
+
+export function getIntensityTextClass(intensity: TaskIntensity): string {
+  if (intensity === 'high') {
+    return 'font-medium text-amber-700 dark:text-amber-400';
+  }
+  if (intensity === 'medium') {
+    return 'font-medium text-sky-700 dark:text-sky-400';
+  }
+  return '';
 }
 
 export function parseDateInputToISO(raw: string): string | null {
@@ -438,10 +470,10 @@ export function csvToTasks(csvText: string): TaskItem[] {
       title,
       description: get('description'),
       dueDate,
-      dueTime: get('dueTime'),
+      dueTime: normalizeToTime24(get('dueTime')),
       intensity,
       status,
-      assignee: get('assignee') || 'HoD',
+      assignee: get('assignee') || 'Me',
       emailReminderEnabled: get('emailReminderEnabled').toLowerCase() === 'true',
       reminderEmail: get('reminderEmail'),
       reminderDaysBefore,

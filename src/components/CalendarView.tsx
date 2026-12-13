@@ -12,6 +12,7 @@ import {
   formatShortDate,
   formatTime12h,
   getDeptName,
+  getIntensityTextClass,
   todayISO,
 } from '../utils/workspace';
 
@@ -424,7 +425,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               </>
                             )}
                             <span aria-hidden="true">·</span>
-                            <span className="capitalize">{t.intensity}</span>
+                            <span className={`capitalize ${getIntensityTextClass(t.intensity)}`}>
+                              {t.intensity}
+                            </span>
                             {isOverdue && (
                               <>
                                 <span aria-hidden="true">·</span>

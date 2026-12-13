@@ -24,6 +24,7 @@ import {
   formatShortDate,
   formatTime12h,
   getDeptName,
+  getIntensityTextClass,
   subtractDaysISO,
   todayISO,
 } from '../utils/workspace';
@@ -163,7 +164,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       dueTime: '',
       intensity: 'high',
       status: 'todo',
-      assignee: 'HoD',
+      assignee: 'Me',
       emailReminderEnabled: Boolean(defaultReminderEmail),
       reminderEmail: defaultReminderEmail,
       reminderDaysBefore: 3,
@@ -292,7 +293,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             : ''}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span className="capitalize">{task.intensity} intensity</span>
+                        <span className={`capitalize ${getIntensityTextClass(task.intensity)}`}>
+                          {task.intensity} intensity
+                        </span>
                       </div>
                     </div>
                   </div>

@@ -78,7 +78,7 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
       dueTime: '',
       intensity: 'medium',
       status: 'todo',
-      assignee: 'HoD',
+      assignee: 'Me',
       emailReminderEnabled: Boolean(defaultReminderEmail),
       reminderEmail: defaultReminderEmail,
       reminderDaysBefore: 3,

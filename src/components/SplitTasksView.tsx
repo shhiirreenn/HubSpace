@@ -23,6 +23,8 @@ import {
   csvToTasks,
   formatShortDate,
   formatTime12h,
+  getIntensityTextClass,
+  normalizeToTime24,
   subtractDaysISO,
   tasksToCsv,
   todayISO,
@@ -41,37 +43,6 @@ interface SplitTasksViewProps {
   onDeleteTask: (id: string) => void;
   onMergeTasks: (incoming: TaskItem[]) => void;
   onSendReminderEmail: (task: TaskItem) => Promise<{ ok: boolean; note: string }>;
-}
-
-function parseTyped12HourTime(rawTime: string, period: 'AM' | 'PM'): string {
-  const cleaned = rawTime.trim();
-  if (!cleaned) return '';
-  const match = /^(\d{1,2})(?::(\d{1,2}))?$/.exec(cleaned);
-  if (!match) return '';
-  let h = Number(match[1]);
-  const m = match[2] !== undefined ? Number(match[2]) : 0;
-  if (Number.isNaN(h) || Number.isNaN(m) || m < 0 || m > 59) return '';
-  if (h >= 1 && h <= 12) {
-    if (period === 'AM') {
-      if (h === 12) h = 0;
-    } else {
-      if (h !== 12) h += 12;
-    }
-  } else if (h > 23) {
-    return '';
-  }
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-}
-
-function split24HourTime(dueTime: string): { timeText: string; period: 'AM' | 'PM' } {
-  const match = /^(\d{1,2}):(\d{2})$/.exec((dueTime || '').trim());
-  if (!match) return { timeText: '', period: 'AM' };
-  const h24 = Number(match[1]);
-  const mins = match[2];
-  if (Number.isNaN(h24) || h24 < 0 || h24 > 23) return { timeText: '', period: 'AM' };
-  const period: 'AM' | 'PM' = h24 >= 12 ? 'PM' : 'AM';
-  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
-  return { timeText: `${h12}:${mins}`, period };
 }
 
 export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
@@ -99,9 +70,8 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
   const [draftDesc, setDraftDesc] = useState('');
   const [draftDueDate, setDraftDueDate] = useState(todayISO());
   const [draftTimeText, setDraftTimeText] = useState('');
-  const [draftPeriod, setDraftPeriod] = useState<'AM' | 'PM'>('AM');
   const [draftIntensity, setDraftIntensity] = useState<TaskIntensity>('medium');
-  const [draftAssignee, setDraftAssignee] = useState('HoD');
+  const [draftAssignee, setDraftAssignee] = useState('Me');
   const [draftEmailEnabled, setDraftEmailEnabled] = useState(Boolean(defaultReminderEmail));
   const [draftReminderEmail, setDraftReminderEmail] = useState(defaultReminderEmail);
   const [draftReminderDays, setDraftReminderDays] = useState<number>(3);
@@ -150,9 +120,8 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
     setDraftDesc('');
     setDraftDueDate(initialDue);
     setDraftTimeText('');
-    setDraftPeriod('AM');
     setDraftIntensity('medium');
-    setDraftAssignee('HoD');
+    setDraftAssignee('Me');
     setDraftEmailEnabled(Boolean(defaultReminderEmail));
     setDraftReminderEmail(defaultReminderEmail);
     setDraftReminderDays(3);
@@ -163,7 +132,6 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
   };
 
   const openEditModal = (task: TaskItem) => {
-    const { timeText, period } = split24HourTime(task.dueTime);
     const daysBefore =
       typeof task.reminderDaysBefore === 'number' && !Number.isNaN(task.reminderDaysBefore)
         ? Math.max(0, task.reminderDaysBefore)
@@ -176,10 +144,9 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
     setDraftTitle(task.title);
     setDraftDesc(task.description || '');
     setDraftDueDate(task.dueDate || '');
-    setDraftTimeText(timeText);
-    setDraftPeriod(period);
+    setDraftTimeText(task.dueTime ? formatTime12h(task.dueTime) : '');
     setDraftIntensity(task.intensity);
-    setDraftAssignee(task.assignee || 'HoD');
+    setDraftAssignee(task.assignee || 'Me');
     setDraftEmailEnabled(Boolean(task.emailReminderEnabled));
     setDraftReminderEmail(task.reminderEmail || defaultReminderEmail);
     setDraftReminderDays(daysBefore);
@@ -221,7 +188,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
   const handleSaveTask = (e: React.FormEvent) => {
     e.preventDefault();
     if (!draftTitle.trim()) return;
-    const dueTime = parseTyped12HourTime(draftTimeText, draftPeriod);
+    const dueTime = normalizeToTime24(draftTimeText);
     const resolvedReminderDate =
       draftReminderDate || subtractDaysISO(draftDueDate, draftReminderDays);
 
@@ -237,7 +204,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
         dueDate: draftDueDate,
         dueTime,
         intensity: draftIntensity,
-        assignee: draftAssignee.trim() || 'HoD',
+        assignee: draftAssignee.trim() || 'Me',
         emailReminderEnabled: draftEmailEnabled,
         reminderEmail: draftReminderEmail.trim(),
         reminderDaysBefore: draftReminderDays,
@@ -260,7 +227,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
       dueTime,
       intensity: draftIntensity,
       status: 'todo',
-      assignee: draftAssignee.trim() || 'HoD',
+      assignee: draftAssignee.trim() || 'Me',
       emailReminderEnabled: draftEmailEnabled,
       reminderEmail: draftReminderEmail.trim(),
       reminderDaysBefore: draftReminderDays,
@@ -367,13 +334,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                   {task.dueTime ? ` · ${formatTime12h(task.dueTime)}` : ''}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span
-                  className={
-                    task.intensity === 'high'
-                      ? 'font-medium text-amber-700 dark:text-amber-400'
-                      : ''
-                  }
-                >
+                <span className={getIntensityTextClass(task.intensity)}>
                   {task.intensity === 'high'
                     ? 'High intensity'
                     : task.intensity === 'medium'
@@ -802,26 +763,20 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                   <label className="block text-xs font-medium text-slate-600 dark:text-slate-400">
                     Due Time
                   </label>
-                  <div className="mt-1 flex items-center gap-1.5">
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      aria-label="Due Time"
-                      value={draftTimeText}
-                      onChange={(e) => setDraftTimeText(e.target.value)}
-                      placeholder="e.g. 9:30"
-                      className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    />
-                    <select
-                      aria-label="AM or PM"
-                      value={draftPeriod}
-                      onChange={(e) => setDraftPeriod(e.target.value as 'AM' | 'PM')}
-                      className="shrink-0 rounded-lg border border-slate-200 bg-white px-2 py-2 font-mono text-xs font-medium text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-                    >
-                      <option value="AM">AM</option>
-                      <option value="PM">PM</option>
-                    </select>
-                  </div>
+                  <input
+                    type="text"
+                    aria-label="Due Time"
+                    value={draftTimeText}
+                    onChange={(e) => setDraftTimeText(e.target.value)}
+                    onBlur={() => {
+                      const normalized = normalizeToTime24(draftTimeText);
+                      if (normalized) {
+                        setDraftTimeText(formatTime12h(normalized));
+                      }
+                    }}
+                    placeholder="e.g. 12pm or 9:30am"
+                    className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  />
                 </div>
 
                 <div className="sm:col-span-3">

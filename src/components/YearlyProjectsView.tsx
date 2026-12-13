@@ -434,7 +434,7 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
       dueTime: '',
       intensity: 'medium',
       status: step.done ? 'done' : 'todo',
-      assignee: step.owner || project.peopleInvolved || 'HoD',
+      assignee: step.owner || project.peopleInvolved || 'Me',
       emailReminderEnabled: Boolean(step.emailReminderEnabled || defaultReminderEmail),
       reminderEmail: defaultReminderEmail,
       reminderDaysBefore: 3,
