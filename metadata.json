@@ -1,0 +1,6 @@
+{
+  "name": "Meridian HoD",
+  "description": "Offline-first dual-department productivity, task management, shared calendar, and annual checklist workspace for special education Heads of Department.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
