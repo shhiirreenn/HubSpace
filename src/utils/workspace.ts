@@ -232,11 +232,126 @@ export function generateId(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
-export function computeSuggestedPriorities(tasks: TaskItem[]): SuggestedPriority[] {
+export interface TodayTopPriorityEntry {
+  task: TaskItem;
+  isAuto: boolean;
+  tier: number;
+  diffDays: number | null;
+}
+
+const INTENSITY_SORT_RANK: Record<TaskIntensity, number> = {
+  high: 0,
+  medium: 1,
+  low: 2,
+};
+
+export function computeTodayTopPriorities(
+  tasks: TaskItem[],
+  dismissedIdsToday?: Set<string>
+): TodayTopPriorityEntry[] {
+  const today = todayISO();
+  const todayMs = new Date(`${today}T00:00:00`).getTime();
+  const entries: TodayTopPriorityEntry[] = [];
+
+  for (const task of tasks) {
+    if (task.status === 'done') continue;
+
+    let diffDays: number | null = null;
+    if (task.dueDate) {
+      const iso = normalizeToISODate(task.dueDate);
+      if (iso) {
+        const dueMs = new Date(`${iso}T00:00:00`).getTime();
+        if (!Number.isNaN(dueMs)) {
+          diffDays = Math.round((dueMs - todayMs) / (1000 * 60 * 60 * 24));
+        }
+      }
+    }
+
+    const isOverdue = diffDays !== null && diffDays < 0;
+    const isDueToday = diffDays === 0;
+    const isMediumTomorrow = task.intensity === 'medium' && diffDays === 1;
+    const isHighWithin3Days =
+      task.intensity === 'high' && diffDays !== null && diffDays >= 1 && diffDays <= 3;
+    const matchesAutoRule =
+      isOverdue || isDueToday || isMediumTomorrow || isHighWithin3Days;
+
+    const isDismissed = Boolean(dismissedIdsToday?.has(task.id));
+    if (!task.isTopPriority && (!matchesAutoRule || isDismissed)) {
+      continue;
+    }
+
+    let tier = 3;
+    if (isOverdue) {
+      tier = 0;
+    } else if (isDueToday) {
+      tier = 1;
+    } else if (isMediumTomorrow || isHighWithin3Days) {
+      tier = 2;
+    }
+
+    entries.push({
+      task,
+      isAuto: !task.isTopPriority && matchesAutoRule,
+      tier,
+      diffDays,
+    });
+  }
+
+  entries.sort((a, b) => {
+    if (a.tier !== b.tier) return a.tier - b.tier;
+
+    const timeA = a.task.dueTime || '99:99';
+    const timeB = b.task.dueTime || '99:99';
+    const intensityA = INTENSITY_SORT_RANK[a.task.intensity] ?? 1;
+    const intensityB = INTENSITY_SORT_RANK[b.task.intensity] ?? 1;
+
+    if (a.tier === 0) {
+      // Overdue: earliest deadline first, then time, then intensity
+      const diffCmp = (a.diffDays ?? 0) - (b.diffDays ?? 0);
+      if (diffCmp !== 0) return diffCmp;
+      const timeCmp = timeA.localeCompare(timeB);
+      if (timeCmp !== 0) return timeCmp;
+      return intensityA - intensityB;
+    }
+
+    if (a.tier === 1) {
+      // Due today: earliest due time first, then High -> Medium -> Low
+      const timeCmp = timeA.localeCompare(timeB);
+      if (timeCmp !== 0) return timeCmp;
+      return intensityA - intensityB;
+    }
+
+    if (a.tier === 2) {
+      // Upcoming auto (tomorrow medium / <=3d high): earliest due date, then High before Medium, then time
+      const diffCmp = (a.diffDays ?? 999) - (b.diffDays ?? 999);
+      if (diffCmp !== 0) return diffCmp;
+      if (intensityA !== intensityB) return intensityA - intensityB;
+      return timeA.localeCompare(timeB);
+    }
+
+    // Other manually pinned: earliest due date, then due time, then intensity
+    const dateCmp = (a.task.dueDate || '9999-12-31').localeCompare(
+      b.task.dueDate || '9999-12-31'
+    );
+    if (dateCmp !== 0) return dateCmp;
+    const timeCmp = timeA.localeCompare(timeB);
+    if (timeCmp !== 0) return timeCmp;
+    return intensityA - intensityB;
+  });
+
+  return entries;
+}
+
+export function computeSuggestedPriorities(
+  tasks: TaskItem[],
+  excludeIds?: Set<string>
+): SuggestedPriority[] {
   const today = todayISO();
   const todayMs = new Date(`${today}T00:00:00`).getTime();
 
-  const candidates = tasks.filter((t) => t.status !== 'done' && !t.isTopPriority);
+  const candidates = tasks.filter(
+    (t) => t.status !== 'done' && !t.isTopPriority && !excludeIds?.has(t.id)
+  );
 
   const scored: SuggestedPriority[] = candidates.map((task) => {
     let score = 0;

@@ -21,6 +21,7 @@ import type {
 } from '../types';
 import {
   computeSuggestedPriorities,
+  computeTodayTopPriorities,
   formatShortDate,
   formatTime12h,
   getDeptName,
@@ -29,6 +30,35 @@ import {
   todayISO,
 } from '../utils/workspace';
 import { PomodoroWidget } from './PomodoroWidget';
+
+const DISMISSED_PRIORITIES_STORAGE_KEY = 'meridian_dismissed_priorities_v1';
+
+function readDismissedToday(today: string): Set<string> {
+  if (typeof window === 'undefined') return new Set();
+  try {
+    const raw = window.localStorage.getItem(DISMISSED_PRIORITIES_STORAGE_KEY);
+    if (!raw) return new Set();
+    const parsed = JSON.parse(raw) as { date?: string; ids?: unknown };
+    if (parsed.date === today && Array.isArray(parsed.ids)) {
+      return new Set(parsed.ids.filter((id): id is string => typeof id === 'string'));
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return new Set();
+}
+
+function writeDismissedToday(today: string, ids: Set<string>): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      DISMISSED_PRIORITIES_STORAGE_KEY,
+      JSON.stringify({ date: today, ids: Array.from(ids) })
+    );
+  } catch {
+    // Ignore storage write errors
+  }
+}
 
 interface DashboardViewProps {
   departments: [DepartmentConfig, DepartmentConfig];
@@ -72,23 +102,51 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const today = todayISO();
 
+  const [dismissedIdsToday, setDismissedIdsToday] = useState<Set<string>>(() =>
+    readDismissedToday(today)
+  );
+
+  const dismissForToday = (taskId: string) => {
+    setDismissedIdsToday((prev) => {
+      const next = new Set(prev);
+      next.add(taskId);
+      writeDismissedToday(today, next);
+      return next;
+    });
+  };
+
+  const restoreForToday = (taskId: string) => {
+    setDismissedIdsToday((prev) => {
+      if (!prev.has(taskId)) return prev;
+      const next = new Set(prev);
+      next.delete(taskId);
+      writeDismissedToday(today, next);
+      return next;
+    });
+  };
+
   const topPriorities = useMemo(
-    () =>
-      tasks
-        .filter((t) => t.isTopPriority && t.status !== 'done')
-        .sort((a, b) => (a.dueDate || '9999').localeCompare(b.dueDate || '9999')),
-    [tasks]
+    () => computeTodayTopPriorities(tasks, dismissedIdsToday),
+    [tasks, dismissedIdsToday]
+  );
+
+  const topPriorityIds = useMemo(
+    () => new Set(topPriorities.map((entry) => entry.task.id)),
+    [topPriorities]
   );
 
   const visibleTopPriorities = useMemo(
     () =>
       priorityDeptFilter === 'all'
         ? topPriorities
-        : topPriorities.filter((t) => t.departmentId === priorityDeptFilter),
+        : topPriorities.filter((entry) => entry.task.departmentId === priorityDeptFilter),
     [topPriorities, priorityDeptFilter]
   );
 
-  const suggestedPriorities = useMemo(() => computeSuggestedPriorities(tasks), [tasks]);
+  const suggestedPriorities = useMemo(
+    () => computeSuggestedPriorities(tasks, topPriorityIds),
+    [tasks, topPriorityIds]
+  );
 
   const upcomingDeadlines = useMemo(() => {
     const items: Array<{
@@ -201,7 +259,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 Today&apos;s Top Priorities
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                All pinned focus items across departments &amp; school-wide
+                Auto-includes overdue, due today, medium due tomorrow, high due in 3d &amp; pinned
               </p>
             </div>
             <span className="font-mono text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -261,66 +319,97 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           {visibleTopPriorities.length === 0 ? (
             <p className="mt-5 text-sm text-slate-500 dark:text-slate-400">
               {priorityDeptFilter === 'all'
-                ? 'No top priorities pinned yet. Add one above or pin a suggested item on the right.'
-                : `No top priorities pinned for ${getDeptName(departments, priorityDeptFilter)} yet.`}
+                ? 'No urgent or pinned priorities for today. Add one above or pin a suggested item on the right.'
+                : `No urgent or pinned priorities for ${getDeptName(departments, priorityDeptFilter)} today.`}
             </p>
           ) : (
             <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
-              {visibleTopPriorities.map((task) => (
-                <li key={task.id} className="flex items-start justify-between gap-3 py-3">
-                  <div className="flex items-start gap-2.5 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => onUpdateTask(task.id, { status: 'done' })}
-                      aria-label={`Mark "${task.title}" complete`}
-                      className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-slate-300 text-transparent hover:border-teal-600 hover:text-teal-600 dark:border-slate-600"
-                    >
-                      <Check className="h-3.5 w-3.5" />
-                    </button>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                        {task.title}
-                      </p>
-                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-                        <span className="font-mono font-medium">
-                          {getDeptName(departments, task.departmentId)}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span>
-                          Due {formatShortDate(task.dueDate)}
-                          {task.dueTime && formatTime12h(task.dueTime)
-                            ? ` · ${formatTime12h(task.dueTime)}`
-                            : ''}
-                        </span>
-                        <span aria-hidden="true">·</span>
-                        <span className={`capitalize ${getIntensityTextClass(task.intensity)}`}>
-                          {task.intensity} intensity
-                        </span>
+              {visibleTopPriorities.map(({ task, tier, diffDays }) => {
+                const isOverdue = tier === 0;
+                const dueLabel = isOverdue
+                  ? `Overdue (${formatShortDate(task.dueDate)})`
+                  : diffDays === 0
+                  ? 'Due today'
+                  : diffDays === 1
+                  ? 'Due tomorrow'
+                  : `Due ${formatShortDate(task.dueDate)}`;
+                return (
+                  <li key={task.id} className="flex items-start justify-between gap-3 py-3">
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <button
+                        type="button"
+                        onClick={() => onUpdateTask(task.id, { status: 'done' })}
+                        aria-label={`Mark "${task.title}" complete`}
+                        className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded border border-slate-300 text-transparent hover:border-teal-600 hover:text-teal-600 dark:border-slate-600"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100">
+                          {task.title}
+                        </p>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+                          <span className="font-mono font-medium">
+                            {getDeptName(departments, task.departmentId)}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span
+                            className={
+                              isOverdue
+                                ? 'font-semibold text-rose-600 dark:text-rose-400'
+                                : ''
+                            }
+                          >
+                            {dueLabel}
+                            {task.dueTime && formatTime12h(task.dueTime)
+                              ? ` · ${formatTime12h(task.dueTime)}`
+                              : ''}
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span className={`capitalize ${getIntensityTextClass(task.intensity)}`}>
+                            {task.intensity} intensity
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-                  <div className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleTriggerEmail(task)}
-                      title="Push reminder to email"
-                      aria-label={`Send email reminder for ${task.title}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                    >
-                      <Mail className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onUpdateTask(task.id, { isTopPriority: false })}
-                      title="Unpin from Top Priorities"
-                      aria-label={`Unpin ${task.title}`}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
-                    >
-                      <PinOff className="h-4 w-4" />
-                    </button>
-                  </div>
-                </li>
-              ))}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleTriggerEmail(task)}
+                        title="Push reminder to email"
+                        aria-label={`Send email reminder for ${task.title}`}
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      >
+                        <Mail className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (task.isTopPriority) {
+                            onUpdateTask(task.id, { isTopPriority: false });
+                          }
+                          if (tier <= 2) {
+                            dismissForToday(task.id);
+                          }
+                        }}
+                        title={
+                          tier <= 2
+                            ? 'Hide from Today’s Top Priorities for today'
+                            : 'Unpin from Top Priorities'
+                        }
+                        aria-label={
+                          tier <= 2
+                            ? `Hide ${task.title} from Today's Top Priorities for today`
+                            : `Unpin ${task.title}`
+                        }
+                        className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      >
+                        <PinOff className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
@@ -369,7 +458,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                   <button
                     type="button"
-                    onClick={() => onUpdateTask(task.id, { isTopPriority: true })}
+                    onClick={() => {
+                      restoreForToday(task.id);
+                      onUpdateTask(task.id, { isTopPriority: true });
+                    }}
                     className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
                   >
                     <Pin className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
