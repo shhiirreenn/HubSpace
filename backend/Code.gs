@@ -326,6 +326,25 @@ function sendScheduledEmailReminders() {
     }
   }
 
+  // Build department lookup map from the Departments sheet (matches exact names entered in the app)
+  var deptNameById = {};
+  var deptRows = readSheetObjects_(ss, 'Departments');
+  for (var d = 0; d < deptRows.length; d++) {
+    var deptId = String(deptRows[d].id || '').trim();
+    if (!deptId) continue;
+    var deptName = String(deptRows[d].name || '').trim();
+    var deptCode = String(deptRows[d].code || '').trim();
+    var resolvedName = deptName || deptCode || deptId;
+    deptNameById[deptId] = resolvedName;
+    deptNameById[deptId.toLowerCase()] = resolvedName;
+  }
+
+  function resolveDeptLabel_(rawDeptId) {
+    var key = String(rawDeptId || '').trim();
+    if (!key || key.toLowerCase() === 'shared') return 'General / Both Depts';
+    return deptNameById[key] || deptNameById[key.toLowerCase()] || key;
+  }
+
   var grouped = {};
   var taskRowIndicesToMark = [];
   var taskHeaders = SHEET_SCHEMAS.Tasks;
@@ -377,7 +396,7 @@ function sendScheduledEmailReminders() {
       }
 
       if (today.getTime() >= triggerDate.getTime()) {
-        var deptLabel = row[idxDept] === 'shared' ? 'General / Both Depts' : row[idxDept];
+        var deptLabel = resolveDeptLabel_(row[idxDept]);
         if (!grouped[recipient]) grouped[recipient] = [];
         grouped[recipient].push(
           '- [' +
@@ -399,6 +418,7 @@ function sendScheduledEmailReminders() {
   var ypHeaders = SHEET_SCHEMAS.YearlyProjects;
   var ypSheet = ensureSheet_(ss, 'YearlyProjects', ypHeaders);
   var ypLastRow = ypSheet.getLastRow();
+  var idxYpDept = ypHeaders.indexOf('departmentId');
   var idxYpTitle = ypHeaders.indexOf('title');
   var idxYpYear = ypHeaders.indexOf('academicYear');
   var idxYpChecklist = ypHeaders.indexOf('checklistJson');
@@ -419,6 +439,7 @@ function sendScheduledEmailReminders() {
       if (!Array.isArray(steps) || steps.length === 0) continue;
 
       var projectModified = false;
+      var ypDeptLabel = resolveDeptLabel_(idxYpDept !== -1 ? ypRow[idxYpDept] : 'shared');
       for (var c = 0; c < steps.length; c++) {
         var step = steps[c];
         if (!step || step.done) continue;
@@ -434,7 +455,9 @@ function sendScheduledEmailReminders() {
         if (today.getTime() >= stepTrigger.getTime()) {
           if (!grouped[defaultEmail]) grouped[defaultEmail] = [];
           grouped[defaultEmail].push(
-            '- [Yearly Task: ' +
+            '- [' +
+              ypDeptLabel +
+              ' | Yearly Task: ' +
               (ypRow[idxYpTitle] || 'Project') +
               ' (AY ' +
               (ypRow[idxYpYear] || '') +
