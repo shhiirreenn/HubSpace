@@ -56,7 +56,8 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
   onSendReminderEmail,
 }) => {
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | TaskStatus>('all');
+  const [completionFilter, setCompletionFilter] = useState<'incomplete' | 'completed'>('incomplete');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'todo' | 'in-progress'>('all');
   const [intensityFilter, setIntensityFilter] = useState<'all' | TaskIntensity>('all');
   const [mobileScopeTab, setMobileScopeTab] = useState<'all' | ScopeId>('all');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -83,10 +84,25 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
 
   const today = todayISO();
 
+  const { incompleteCount, completedCount } = useMemo(() => {
+    let inc = 0;
+    let comp = 0;
+    for (const t of tasks) {
+      if (t.status === 'done') comp += 1;
+      else inc += 1;
+    }
+    return { incompleteCount: inc, completedCount: comp };
+  }, [tasks]);
+
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
-      if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+      if (completionFilter === 'incomplete') {
+        if (t.status === 'done') return false;
+        if (statusFilter !== 'all' && t.status !== statusFilter) return false;
+      } else {
+        if (t.status !== 'done') return false;
+      }
       if (intensityFilter !== 'all' && t.intensity !== intensityFilter) return false;
       if (
         q &&
@@ -98,7 +114,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
       }
       return true;
     });
-  }, [tasks, search, statusFilter, intensityFilter]);
+  }, [tasks, search, completionFilter, statusFilter, intensityFilter]);
 
   const sharedTasks = useMemo(
     () =>
@@ -482,7 +498,9 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
         {deptTasks.length === 0 ? (
           <div className="p-8 text-center">
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              No tasks match the current filter in {dept.code}.
+              {completionFilter === 'completed'
+                ? `No completed tasks in ${dept.code}.`
+                : `No incomplete tasks match the current filter in ${dept.code}.`}
             </p>
           </div>
         ) : (
@@ -497,9 +515,38 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
   return (
     <div className="space-y-5">
       {/* Toolbar */}
-      <div className="flex flex-col gap-2.5 sm:gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-2.5 sm:gap-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4 dark:border-slate-800 dark:bg-slate-900 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex flex-1 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2.5">
-          <div className="relative w-full sm:flex-1 sm:min-w-[200px]">
+          <div
+            role="group"
+            aria-label="Filter by completion status"
+            className="flex w-full sm:w-fit flex-nowrap items-center gap-1 rounded-lg bg-slate-100 p-1 dark:bg-slate-800 shrink-0"
+          >
+            <button
+              type="button"
+              onClick={() => setCompletionFilter('incomplete')}
+              className={`flex-1 sm:flex-none rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                completionFilter === 'incomplete'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+              }`}
+            >
+              Incomplete ({incompleteCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setCompletionFilter('completed')}
+              className={`flex-1 sm:flex-none rounded-md px-3 py-1.5 text-xs font-medium transition-colors whitespace-nowrap ${
+                completionFilter === 'completed'
+                  ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+              }`}
+            >
+              Completed ({completedCount})
+            </button>
+          </div>
+
+          <div className="relative w-full sm:flex-1 sm:min-w-[180px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
               type="search"
@@ -510,18 +557,25 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center sm:gap-2.5">
-            <select
-              aria-label="Filter by status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as 'all' | TaskStatus)}
-              className="w-full sm:w-auto rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
-            >
-              <option value="all">All Statuses</option>
-              <option value="todo">To do</option>
-              <option value="in-progress">In progress</option>
-              <option value="done">Done</option>
-            </select>
+          <div
+            className={`grid gap-2 sm:flex sm:items-center sm:gap-2.5 ${
+              completionFilter === 'incomplete' ? 'grid-cols-2' : 'grid-cols-1'
+            }`}
+          >
+            {completionFilter === 'incomplete' && (
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as 'all' | 'todo' | 'in-progress')
+                }
+                className="w-full sm:w-auto rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
+              >
+                <option value="all">All Open</option>
+                <option value="todo">To do</option>
+                <option value="in-progress">In progress</option>
+              </select>
+            )}
 
             <select
               aria-label="Filter by intensity"
@@ -635,7 +689,9 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
 
         {sharedTasks.length === 0 ? (
           <div className="px-5 py-4 text-xs text-slate-500 dark:text-slate-400">
-            No general school or shared tasks match the current filter.
+            {completionFilter === 'completed'
+              ? 'No completed general school or shared tasks.'
+              : 'No incomplete general school or shared tasks match the current filter.'}
           </div>
         ) : (
           <ul className="divide-y divide-slate-100 dark:divide-slate-800">

@@ -1,4 +1,6 @@
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpRight,
   Bell,
   Calendar,
@@ -57,6 +59,7 @@ interface NewStepDraft {
 interface ModalStepDraft {
   id: string;
   text: string;
+  placeholder?: string;
   done: boolean;
   owner?: string;
   dueDate: string;
@@ -73,15 +76,18 @@ const EMPTY_STEP_DRAFT: NewStepDraft = {
   showDateOptions: false,
 };
 
+const DEFAULT_STEP_PLACEHOLDERS = [
+  'e.g., Draft event proposal & manpower plan',
+  'e.g., Confirm classroom/venue accessibility',
+  'e.g., Brief teachers & allied health staff',
+  'e.g., Archive post-event reflection notes',
+];
+
 function createDefaultModalSteps(): ModalStepDraft[] {
-  return [
-    'Draft event proposal & manpower plan',
-    'Confirm classroom/venue accessibility',
-    'Brief teachers & allied health staff',
-    'Archive post-event reflection notes',
-  ].map((text) => ({
+  return DEFAULT_STEP_PLACEHOLDERS.map((placeholder) => ({
     id: generateId('yc'),
-    text,
+    text: '',
+    placeholder,
     done: false,
     dueDate: '',
     emailReminderEnabled: false,
@@ -167,12 +173,20 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
 
   const dropdownYears = useMemo(() => {
     const set = new Set<string>();
-    for (let y = currentYearNum - 1; y <= currentYearNum + 5; y++) {
+    let maxYear = currentYearNum + 5;
+    for (const p of projects) {
+      const yrNum = Number(p.academicYear);
+      if (!Number.isNaN(yrNum) && yrNum > 0) {
+        set.add(String(yrNum));
+        if (yrNum + 1 > maxYear) maxYear = yrNum + 1;
+      }
+    }
+    for (let y = currentYearNum - 1; y <= maxYear; y++) {
       set.add(String(y));
     }
     if (academicYear) set.add(academicYear);
     return Array.from(set).sort((a, b) => Number(a) - Number(b));
-  }, [currentYearNum, academicYear]);
+  }, [currentYearNum, academicYear, projects]);
 
   const filterYears = useMemo(() => {
     const set = new Set<string>([currentYearStr, String(currentYearNum + 1)]);
@@ -270,6 +284,17 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
 
   const removeModalStepRow = (stepId: string) => {
     setModalSteps((prev) => prev.filter((s) => s.id !== stepId));
+  };
+
+  const moveModalStepRow = (index: number, direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    setModalSteps((prev) => {
+      if (targetIndex < 0 || targetIndex >= prev.length) return prev;
+      const next = prev.slice();
+      const [moved] = next.splice(index, 1);
+      next.splice(targetIndex, 0, moved);
+      return next;
+    });
   };
 
   const handleSaveProject = (e: React.FormEvent) => {
@@ -412,6 +437,21 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
     if (editingStepKey === `${project.id}:${itemId}`) {
       setEditingStepKey(null);
     }
+  };
+
+  const moveChecklistStep = (
+    project: YearlyProject,
+    stepId: string,
+    direction: 'up' | 'down'
+  ) => {
+    const index = project.checklist.findIndex((c) => c.id === stepId);
+    if (index === -1) return;
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= project.checklist.length) return;
+    const nextChecklist = project.checklist.slice();
+    const [moved] = nextChecklist.splice(index, 1);
+    nextChecklist.splice(targetIndex, 0, moved);
+    onUpdateProject(project.id, { checklist: nextChecklist });
   };
 
   const handleSendStepReminder = async (project: YearlyProject, step: YearlyChecklistItem) => {
@@ -676,7 +716,7 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
 
                   {/* Checklist Items */}
                   <ul className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
-                    {project.checklist.map((step) => {
+                    {project.checklist.map((step, stepIndex) => {
                       const stepKey = `${project.id}:${step.id}`;
                       const isEditingStep = editingStepKey === stepKey;
                       const isOverdue = Boolean(step.dueDate && !step.done && step.dueDate < today);
@@ -736,20 +776,46 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
                                   <span>7:00 AM email reminder (3 days before due date)</span>
                                 </label>
                               )}
-                              <div className="flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingStepKey(null)}
-                                  className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                                >
-                                  Cancel
-                                </button>
-                                <button
-                                  type="submit"
-                                  className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800 dark:bg-teal-600 dark:hover:bg-teal-500"
-                                >
-                                  Save Step
-                                </button>
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    disabled={stepIndex === 0}
+                                    onClick={() => moveChecklistStep(project, step.id, 'up')}
+                                    title="Move step up"
+                                    aria-label={`Move step up: ${step.text}`}
+                                    className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                                  >
+                                    <ArrowUp className="h-3 w-3" />
+                                    <span>Up</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={stepIndex === project.checklist.length - 1}
+                                    onClick={() => moveChecklistStep(project, step.id, 'down')}
+                                    title="Move step down"
+                                    aria-label={`Move step down: ${step.text}`}
+                                    className="inline-flex h-7 items-center gap-1 rounded-md border border-slate-200 bg-white px-2 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+                                  >
+                                    <ArrowDown className="h-3 w-3" />
+                                    <span>Down</span>
+                                  </button>
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingStepKey(null)}
+                                    className="rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="submit"
+                                    className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-medium text-white hover:bg-slate-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+                                  >
+                                    Save Step
+                                  </button>
+                                </div>
                               </div>
                             </form>
                           </li>
@@ -1130,9 +1196,9 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
                           onChange={(e) =>
                             updateModalStep(step.id, { text: e.target.value })
                           }
-                          placeholder={`Step ${index + 1} description...`}
+                          placeholder={step.placeholder || `Step ${index + 1} description...`}
                           aria-label={`Checklist step ${index + 1} description`}
-                          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
                         />
 
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -1173,6 +1239,31 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
                             >
                               <Bell className="h-3.5 w-3.5" />
                             </button>
+                          )}
+
+                          {editingProjectId && (
+                            <div className="flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                disabled={index === 0}
+                                onClick={() => moveModalStepRow(index, 'up')}
+                                title="Move step up"
+                                aria-label={`Move step ${index + 1} up`}
+                                className="flex h-[34px] w-[30px] shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-35 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                              >
+                                <ArrowUp className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={index === modalSteps.length - 1}
+                                onClick={() => moveModalStepRow(index, 'down')}
+                                title="Move step down"
+                                aria-label={`Move step ${index + 1} down`}
+                                className="flex h-[34px] w-[30px] shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:cursor-not-allowed disabled:opacity-35 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+                              >
+                                <ArrowDown className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
                           )}
 
                           <button
