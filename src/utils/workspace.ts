@@ -138,6 +138,12 @@ export function getIntensityTextClass(intensity: TaskIntensity): string {
   return '';
 }
 
+export function formatIntensityLabel(intensity: TaskIntensity): string {
+  if (intensity === 'high') return 'High';
+  if (intensity === 'medium') return 'Med';
+  return 'Low';
+}
+
 export function parseDateInputToISO(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
@@ -377,7 +383,7 @@ export function computeSuggestedPriorities(
 
     if (task.intensity === 'high') {
       score += 26;
-      reasons.push('High intensity');
+      reasons.push('High');
     } else if (task.intensity === 'medium') {
       score += 12;
     } else {
@@ -419,6 +425,17 @@ export function formatShortDate(dateStr: string): string {
   const mon = MONTH_SHORT[parsed.getMonth()];
   const year = parsed.getFullYear();
   return `${day} ${mon} ${year}`;
+}
+
+export function formatDayMonth(dateStr: string): string {
+  if (!dateStr) return '';
+  const iso = normalizeToISODate(dateStr);
+  if (!iso) return dateStr;
+  const parsed = new Date(`${iso}T00:00:00`);
+  if (Number.isNaN(parsed.getTime())) return dateStr;
+  const day = String(parsed.getDate()).padStart(2, '0');
+  const mon = MONTH_SHORT[parsed.getMonth()];
+  return `${day} ${mon}`;
 }
 
 export function getDeptName(

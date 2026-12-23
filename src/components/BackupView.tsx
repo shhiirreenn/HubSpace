@@ -220,9 +220,6 @@ export const BackupView: React.FC<BackupViewProps> = ({
         <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
           Full Workspace Backup &amp; Restore (JSON)
         </h2>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Keep a complete offline snapshot of departments, individual tasks, yearly tasks (including all checklist steps &amp; due dates), and brain dump notes.
-        </p>
 
         <div className="mt-4 grid grid-cols-3 gap-4 border-y border-slate-100 py-3 dark:border-slate-800">
           <div>
@@ -280,20 +277,12 @@ export const BackupView: React.FC<BackupViewProps> = ({
         <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
           Spreadsheet Export &amp; Import (CSV)
         </h3>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Export or import your Individual Tasks, Yearly Tasks, and Brain Dump notes via Excel / Google Sheets CSV.
-        </p>
 
         <div className="mt-4 divide-y divide-slate-100 dark:divide-slate-800">
           {/* Individual Tasks CSV */}
           <div className="flex flex-col gap-2 py-3 first:pt-0 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                Individual Tasks
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Tasks across General / School and both departments
-              </p>
+            <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+              Individual Tasks
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -317,13 +306,8 @@ export const BackupView: React.FC<BackupViewProps> = ({
 
           {/* Yearly Tasks CSV */}
           <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                Yearly Tasks
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Annual projects, academic years, people involved, and checklist steps
-              </p>
+            <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+              Yearly Tasks
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -347,13 +331,8 @@ export const BackupView: React.FC<BackupViewProps> = ({
 
           {/* Brain Dump CSV */}
           <div className="flex flex-col gap-2 py-3 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
-                Brain Dump
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Meeting agendas, ideas, and quick reflections
-              </p>
+            <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+              Brain Dump
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -408,8 +387,8 @@ export const BackupView: React.FC<BackupViewProps> = ({
             </h3>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               {sampleCounts.total > 0
-                ? `Remove the ${sampleCounts.tasks} sample task${sampleCounts.tasks === 1 ? '' : 's'}, ${sampleCounts.yearly} sample yearly task${sampleCounts.yearly === 1 ? '' : 's'}, and ${sampleCounts.dump} sample brain dump note${sampleCounts.dump === 1 ? '' : 's'} while keeping all of your own data and department settings.`
-                : 'All starter sample items have already been cleared. Your workspace only contains your own data.'}
+                ? `${sampleCounts.total} sample item${sampleCounts.total === 1 ? '' : 's'} remaining.`
+                : 'No sample data remaining.'}
             </p>
           </div>
 

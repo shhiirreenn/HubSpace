@@ -251,14 +251,9 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
         className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Workspace &amp; Google Sheets Connection Preferences
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Saved locally for offline access. Syncs only with your own Google Sheet via Apps Script.
-            </p>
-          </div>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            Workspace &amp; Google Sheets Connection Preferences
+          </h2>
           <div className="flex items-center gap-2">
             <button
               type="button"
@@ -361,10 +356,6 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
                 <Smartphone className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
                 <span>Sync Phone, iPad &amp; Laptop</span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Copy this link and open it once on your phone and iPad. All 3 devices will stay
-                synced automatically via your Google Sheet and merge offline edits when reconnected.
-              </p>
             </div>
             <button
               type="button"
@@ -390,15 +381,9 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
       {/* Send Test Email & Simple Sent History Log */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Email Check &amp; Sent History Log
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Send a quick test email to verify Apps Script delivery. Sent history auto-updates
-              every day at 7:05 AM and displays only the 3 most recent days.
-            </p>
-          </div>
+          <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            Email Check &amp; Sent History Log
+          </h2>
           <div className="flex flex-wrap items-center gap-2">
             {resolvedGasUrl && (
               <button
@@ -529,15 +514,9 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
       {/* Interactive One-Time Setup Checklist */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
-              One-Time Setup Checklist
-            </h2>
-            <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-              Tick each step as you go so you always know what is already set up. Progress saves
-              automatically on this device.
-            </p>
-          </div>
+          <h2 className="text-lg font-semibold text-slate-900 dark:text-slate-100">
+            One-Time Setup Checklist
+          </h2>
           <div className="flex items-center gap-3 shrink-0">
             <span className="font-mono text-xs font-semibold tabular-nums text-teal-700 dark:text-teal-400">
               {completedCount} / {steps.length} completed

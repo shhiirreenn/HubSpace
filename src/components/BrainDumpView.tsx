@@ -142,11 +142,8 @@ export const BrainDumpView: React.FC<BrainDumpViewProps> = ({
       >
         <div>
           <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Brain Dump & Meeting Agenda Scratchpad
+            Brain Dump &amp; Meeting Agenda Scratchpad
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Capture ideas between classroom observations or queue items for your next department meeting
-          </p>
         </div>
 
         <textarea

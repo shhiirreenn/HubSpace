@@ -21,6 +21,8 @@ import type {
 } from '../types';
 import {
   csvToTasks,
+  formatDayMonth,
+  formatIntensityLabel,
   formatShortDate,
   formatTime12h,
   getIntensityTextClass,
@@ -289,9 +291,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
 
   const renderTaskRow = (task: TaskItem, isFullWidth = false) => {
     const isOverdue = task.status !== 'done' && task.dueDate && task.dueDate < today;
-    const alertDays =
-      typeof task.reminderDaysBefore === 'number' ? task.reminderDaysBefore : 3;
-    const alertDateLabel = task.reminderDate ? formatShortDate(task.reminderDate) : '';
+    const alertDateLabel = task.reminderDate ? formatDayMonth(task.reminderDate) : '';
     const rowLayoutClass = isFullWidth
       ? 'flex flex-col gap-2.5 md:flex-row md:items-start md:justify-between md:gap-3'
       : 'flex flex-col gap-2.5 md:flex-row md:items-start md:justify-between md:gap-3 lg:flex-col lg:items-stretch lg:gap-2.5 2xl:flex-row 2xl:items-start 2xl:justify-between 2xl:gap-3';
@@ -351,11 +351,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                 </span>
                 <span aria-hidden="true">·</span>
                 <span className={getIntensityTextClass(task.intensity)}>
-                  {task.intensity === 'high'
-                    ? 'High intensity'
-                    : task.intensity === 'medium'
-                    ? 'Medium intensity'
-                    : 'Low intensity'}
+                  {formatIntensityLabel(task.intensity)}
                 </span>
                 <span aria-hidden="true">·</span>
                 <span>{task.assignee}</span>
@@ -366,8 +362,8 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                       {task.reminderSent
                         ? 'Email sent'
                         : alertDateLabel
-                        ? `Alert ${alertDateLabel} at 7:00 AM (${alertDays} ${alertDays === 1 ? 'day' : 'days'} before)`
-                        : `Alert at 7:00 AM (${alertDays} ${alertDays === 1 ? 'day' : 'days'} before)`}
+                        ? `Alert ${alertDateLabel} · 7am`
+                        : 'Alert · 7am'}
                     </span>
                   </>
                 )}
@@ -584,9 +580,9 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
               className="w-full sm:w-auto rounded-lg border border-slate-200 bg-white px-2.5 sm:px-3 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-200"
             >
               <option value="all">All Intensities</option>
-              <option value="high">High intensity</option>
-              <option value="medium">Medium intensity</option>
-              <option value="low">Low intensity</option>
+              <option value="high">High</option>
+              <option value="medium">Med</option>
+              <option value="low">Low</option>
             </select>
           </div>
         </div>
@@ -765,7 +761,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                     className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                   >
                     <option value="high">High</option>
-                    <option value="medium">Medium</option>
+                    <option value="medium">Med</option>
                     <option value="low">Low</option>
                   </select>
                 </div>
@@ -910,11 +906,9 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                     </div>
 
                     <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Scheduled email alerts push at <strong>7:00 AM</strong> (defaults to at least 3 days before due date)
                       {draftReminderDate
-                        ? ` · Alert scheduled for ${formatShortDate(draftReminderDate)} at 7:00 AM`
-                        : ''}
-                      .
+                        ? `Alert ${formatDayMonth(draftReminderDate)} · 7am`
+                        : 'Alert · 7am'}
                     </p>
                   </div>
                 )}

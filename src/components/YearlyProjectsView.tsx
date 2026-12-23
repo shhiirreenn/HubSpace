@@ -22,6 +22,7 @@ import type {
   YearlyProject,
 } from '../types';
 import {
+  formatDayMonth,
   formatShortDate,
   generateId,
   getDeptName,
@@ -869,7 +870,9 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
                                       <span aria-hidden="true">·</span>
                                       <span className="inline-flex items-center gap-0.5 text-teal-700 dark:text-teal-400">
                                         <Bell className="h-2.5 w-2.5" />
-                                        <span>7:00 AM alert</span>
+                                        <span>
+                                          Alert {formatDayMonth(subtractDaysISO(step.dueDate, 3))} · 7am
+                                        </span>
                                       </span>
                                     </>
                                   )}

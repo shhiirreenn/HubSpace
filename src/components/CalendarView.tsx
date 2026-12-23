@@ -9,10 +9,13 @@ import type {
   YearlyProject,
 } from '../types';
 import {
+  formatDayMonth,
+  formatIntensityLabel,
   formatShortDate,
   formatTime12h,
   getDeptName,
   getIntensityTextClass,
+  subtractDaysISO,
   todayISO,
 } from '../utils/workspace';
 
@@ -425,8 +428,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               </>
                             )}
                             <span aria-hidden="true">·</span>
-                            <span className={`capitalize ${getIntensityTextClass(t.intensity)}`}>
-                              {t.intensity}
+                            <span className={getIntensityTextClass(t.intensity)}>
+                              {formatIntensityLabel(t.intensity)}
                             </span>
                             {isOverdue && (
                               <>
@@ -500,7 +503,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                                 <span aria-hidden="true">·</span>
                                 <span className="inline-flex items-center gap-0.5 text-teal-700 dark:text-teal-400">
                                   <Bell className="h-2.5 w-2.5" />
-                                  <span>7:00 AM alert</span>
+                                  <span>
+                                    {step.dueDate
+                                      ? `Alert ${formatDayMonth(subtractDaysISO(step.dueDate, 3))} · 7am`
+                                      : 'Alert · 7am'}
+                                  </span>
                                 </span>
                               </>
                             )}

@@ -22,6 +22,7 @@ import type {
 import {
   computeSuggestedPriorities,
   computeTodayTopPriorities,
+  formatIntensityLabel,
   formatShortDate,
   formatTime12h,
   getDeptName,
@@ -254,14 +255,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Manual Top Priorities */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-                Today&apos;s Top Priorities
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Auto-includes overdue, due today, medium due tomorrow, high due in 3d &amp; pinned
-              </p>
-            </div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              Today&apos;s Top Priorities
+            </h2>
             <span className="font-mono text-xs font-medium tabular-nums text-slate-500 dark:text-slate-400 whitespace-nowrap">
               {priorityDeptFilter === 'all'
                 ? `${topPriorities.length} active`
@@ -366,8 +362,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                               : ''}
                           </span>
                           <span aria-hidden="true">·</span>
-                          <span className={`capitalize ${getIntensityTextClass(task.intensity)}`}>
-                            {task.intensity} intensity
+                          <span className={getIntensityTextClass(task.intensity)}>
+                            {formatIntensityLabel(task.intensity)}
                           </span>
                         </div>
                       </div>
@@ -417,15 +413,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Smart Suggested Priorities */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-1.5 text-base font-semibold text-slate-900 dark:text-slate-100">
-                <Sparkles className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                <span>Suggested Priorities</span>
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Ranked automatically by deadline urgency, intensity, and progress
-              </p>
-            </div>
+            <h2 className="flex items-center gap-1.5 text-base font-semibold text-slate-900 dark:text-slate-100">
+              <Sparkles className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+              <span>Suggested Priorities</span>
+            </h2>
           </div>
 
           {suggestedPriorities.length === 0 ? (
@@ -486,15 +477,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-1.5 text-base font-semibold text-slate-900 dark:text-slate-100">
-                <CalendarDays className="h-4 w-4 text-teal-600 dark:text-teal-400" />
-                <span>Upcoming Deadlines</span>
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Deadlines from Individual Tasks and Yearly Tasks
-              </p>
-            </div>
+            <h2 className="flex items-center gap-1.5 text-base font-semibold text-slate-900 dark:text-slate-100">
+              <CalendarDays className="h-4 w-4 text-teal-600 dark:text-teal-400" />
+              <span>Upcoming Deadlines</span>
+            </h2>
             <button
               type="button"
               onClick={() => onNavigate('calendar')}
@@ -727,9 +713,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <h3 className="mt-1.5 w-full break-words text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">
                     General / School
                   </h3>
-                  <p className="mt-0.5 w-full break-words text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                    School-wide tasks, joint coordination &amp; shared yearly tasks
-                  </p>
 
                   {/* Clean tabular metrics row with hairline dividers */}
                   <div className="mt-4 grid grid-cols-4 divide-x divide-slate-100 border-y border-slate-100 py-3 dark:divide-slate-800 dark:border-slate-800">
