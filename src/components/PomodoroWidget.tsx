@@ -1,123 +1,61 @@
 import { Pause, Play, RotateCcw, Timer } from 'lucide-react';
-import React, { useEffect, useRef, useState } from 'react';
+import React from 'react';
+import type { PomodoroController } from '../hooks/usePomodoroTimer';
 import type { DepartmentConfig, PomodoroSettings, TaskItem } from '../types';
-
-type PomodoroPhase = 'focus' | 'shortBreak' | 'longBreak';
 
 interface PomodoroWidgetProps {
   pomodoro: PomodoroSettings;
+  timer: PomodoroController;
   tasks: TaskItem[];
   departments: [DepartmentConfig, DepartmentConfig];
-  onCompleteSession: () => void;
   onUpdateSettings: (patch: Partial<PomodoroSettings>) => void;
   compact?: boolean;
 }
 
-function playGentleChime(): void {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(528, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 0.35);
-    gain.gain.setValueAtTime(0.15, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.8);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.85);
-  } catch {
-    // Audio playback blocked or unavailable
-  }
-}
-
 export const PomodoroWidget: React.FC<PomodoroWidgetProps> = ({
   pomodoro,
+  timer,
   tasks,
   departments,
-  onCompleteSession,
   onUpdateSettings,
   compact = false,
 }) => {
-  const [phase, setPhase] = useState<PomodoroPhase>('focus');
-  const [running, setRunning] = useState(false);
-  const [secondsLeft, setSecondsLeft] = useState(pomodoro.focusMinutes * 60);
-  const [linkedTaskId, setLinkedTaskId] = useState<string>('');
-  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  const phaseDurationSeconds = (p: PomodoroPhase): number => {
-    if (p === 'focus') return pomodoro.focusMinutes * 60;
-    if (p === 'shortBreak') return pomodoro.shortBreakMinutes * 60;
-    return pomodoro.longBreakMinutes * 60;
-  };
-
-  useEffect(() => {
-    if (!running) {
-      setSecondsLeft(phaseDurationSeconds(phase));
-    }
-  }, [pomodoro.focusMinutes, pomodoro.shortBreakMinutes, pomodoro.longBreakMinutes, phase]);
-
-  useEffect(() => {
-    if (!running) {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-      return;
-    }
-
-    intervalRef.current = setInterval(() => {
-      setSecondsLeft((prev) => {
-        if (prev <= 1) {
-          setRunning(false);
-          playGentleChime();
-          if (phase === 'focus') {
-            onCompleteSession();
-          }
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current);
-    };
-  }, [running, phase, onCompleteSession]);
-
-  const switchPhase = (nextPhase: PomodoroPhase) => {
-    setRunning(false);
-    setPhase(nextPhase);
-    setSecondsLeft(phaseDurationSeconds(nextPhase));
-  };
-
-  const resetTimer = () => {
-    setRunning(false);
-    setSecondsLeft(phaseDurationSeconds(phase));
-  };
+  const {
+    phase,
+    running,
+    secondsLeft,
+    totalSeconds,
+    linkedTaskId,
+    setLinkedTaskId,
+    toggleRunning,
+    switchPhase,
+    resetTimer,
+  } = timer;
 
   const mm = String(Math.floor(secondsLeft / 60)).padStart(2, '0');
   const ss = String(secondsLeft % 60).padStart(2, '0');
   const openTasks = tasks.filter((t) => t.status !== 'done');
-  const totalSec = phaseDurationSeconds(phase);
-  const progressPct = totalSec > 0 ? Math.round(((totalSec - secondsLeft) / totalSec) * 100) : 0;
+  const progressPct =
+    totalSeconds > 0 ? Math.round(((totalSeconds - secondsLeft) / totalSeconds) * 100) : 0;
 
   if (compact) {
     return (
-      <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 dark:border-slate-800 dark:bg-slate-900">
-        <Timer className="h-4 w-4 text-teal-600 dark:text-teal-400 shrink-0" />
-        <span className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+      <div className="flex items-center gap-1.5 sm:gap-2 rounded-lg border border-slate-200 bg-white px-2 py-1 sm:px-2.5 sm:py-1.5 dark:border-slate-800 dark:bg-slate-900">
+        <Timer className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-teal-600 dark:text-teal-400 shrink-0" />
+        <span className="font-mono text-xs sm:text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
           {mm}:{ss}
         </span>
         <button
           type="button"
-          onClick={() => setRunning((r) => !r)}
+          onClick={toggleRunning}
           aria-label={running ? 'Pause Pomodoro timer' : 'Start Pomodoro timer'}
-          className="flex h-7 w-7 items-center justify-center rounded-md bg-slate-900 text-white hover:bg-slate-800 dark:bg-teal-600 dark:hover:bg-teal-500"
+          className="flex h-6 w-6 sm:h-7 sm:w-7 items-center justify-center rounded-md bg-slate-900 text-white hover:bg-slate-800 dark:bg-teal-600 dark:hover:bg-teal-500"
         >
-          {running ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+          {running ? (
+            <Pause className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+          ) : (
+            <Play className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+          )}
         </button>
       </div>
     );
@@ -137,7 +75,7 @@ export const PomodoroWidget: React.FC<PomodoroWidgetProps> = ({
             <span className="font-mono tabular-nums font-medium text-slate-700 dark:text-slate-200">
               {pomodoro.sessionsCompletedToday}
             </span>{' '}
-            focus blocks completed today
+            focus {pomodoro.sessionsCompletedToday === 1 ? 'block' : 'blocks'} completed today
           </p>
         </div>
 
@@ -181,7 +119,7 @@ export const PomodoroWidget: React.FC<PomodoroWidgetProps> = ({
         <div className="flex max-w-full flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => setRunning((r) => !r)}
+            onClick={toggleRunning}
             className="inline-flex min-h-[42px] items-center gap-2 rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-slate-800 dark:bg-teal-600 dark:hover:bg-teal-500 whitespace-nowrap"
           >
             {running ? (
@@ -211,7 +149,7 @@ export const PomodoroWidget: React.FC<PomodoroWidgetProps> = ({
         <div>
           <label
             htmlFor="pomodoro-task-select"
-            className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+            className="block text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap"
           >
             Working on task
           </label>
@@ -240,7 +178,7 @@ export const PomodoroWidget: React.FC<PomodoroWidgetProps> = ({
           <div>
             <label
               htmlFor="pomo-focus-min"
-              className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap"
             >
               Focus (m)
             </label>
@@ -261,7 +199,7 @@ export const PomodoroWidget: React.FC<PomodoroWidgetProps> = ({
           <div>
             <label
               htmlFor="pomo-short-min"
-              className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap"
             >
               Short (m)
             </label>
@@ -282,7 +220,7 @@ export const PomodoroWidget: React.FC<PomodoroWidgetProps> = ({
           <div>
             <label
               htmlFor="pomo-long-min"
-              className="block text-xs font-medium text-slate-600 dark:text-slate-400"
+              className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap"
             >
               Long (m)
             </label>

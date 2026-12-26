@@ -465,7 +465,9 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                 {dept.code}
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{deptTasks.length} tasks</span>
+              <span className="font-mono tabular-nums">
+                {deptTasks.length} {deptTasks.length === 1 ? 'task' : 'tasks'}
+              </span>
             </div>
             <h3 className="break-words text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">
               {dept.name}
@@ -538,7 +540,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tasks across departments & school..."
+              placeholder="Search tasks..."
               className="w-full rounded-lg border border-slate-200 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
           </div>
@@ -667,9 +669,11 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                 SCHOOL-WIDE
               </span>
               <span aria-hidden="true">·</span>
-              <span className="font-mono tabular-nums">{sharedTasks.length} tasks</span>
+              <span className="font-mono tabular-nums">
+                {sharedTasks.length} {sharedTasks.length === 1 ? 'task' : 'tasks'}
+              </span>
             </div>
-            <h3 className="truncate text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100">
+            <h3 className="break-words text-sm sm:text-base font-semibold leading-snug text-slate-900 dark:text-slate-100">
               General School &amp; Both Departments
             </h3>
           </div>

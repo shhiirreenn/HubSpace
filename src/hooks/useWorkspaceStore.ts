@@ -31,8 +31,16 @@ declare global {
   interface Window {
     __APP_CONFIG__?: {
       GAS_WEB_APP_URL?: string;
+      SYNC_SECRET?: string;
     };
   }
+}
+
+function newerTimestampIso(existingIso?: string): string {
+  const nowMs = Date.now();
+  const prevMs = existingIso ? Date.parse(existingIso) : NaN;
+  const targetMs = !Number.isNaN(prevMs) && prevMs >= nowMs ? prevMs + 1 : nowMs;
+  return new Date(targetMs).toISOString();
 }
 
 function toBool(val: unknown, fallback = false): boolean {
@@ -211,6 +219,15 @@ function mergeDeletedIds(
   return combined;
 }
 
+function isDeletedByTombstone(
+  item: { id: string; updatedAt?: string },
+  deletedIds: Record<string, string>
+): boolean {
+  const delAt = deletedIds[item.id];
+  if (!delAt) return false;
+  return delAt >= String(item.updatedAt || '');
+}
+
 function mergeRecordsById<T extends { id: string; updatedAt?: string }>(
   localItems: T[],
   remoteItems: T[],
@@ -219,12 +236,12 @@ function mergeRecordsById<T extends { id: string; updatedAt?: string }>(
   const map = new Map<string, T>();
   for (const item of remoteItems) {
     if (!item || !item.id) continue;
-    if (deletedIds[item.id]) continue;
+    if (isDeletedByTombstone(item, deletedIds)) continue;
     map.set(item.id, item);
   }
   for (const item of localItems) {
     if (!item || !item.id) continue;
-    if (deletedIds[item.id]) continue;
+    if (isDeletedByTombstone(item, deletedIds)) continue;
     const existing = map.get(item.id);
     if (!existing) {
       map.set(item.id, item);
@@ -239,21 +256,22 @@ function mergeRecordsById<T extends { id: string; updatedAt?: string }>(
   return Array.from(map.values());
 }
 
-function extractSyncUrlFromHash(): string {
-  if (typeof window === 'undefined') return '';
+function extractSyncParamsFromHash(): { url: string; token: string } {
+  if (typeof window === 'undefined') return { url: '', token: '' };
   const hash = window.location.hash || '';
-  const match = /^#sync=(.+)$/.exec(hash);
-  if (!match) return '';
+  if (!hash.startsWith('#sync=')) return { url: '', token: '' };
   try {
-    const decoded = decodeURIComponent(match[1]).trim();
-    if (/^https?:\/\//i.test(decoded)) {
+    const params = new URLSearchParams(hash.slice(1));
+    const url = (params.get('sync') || '').trim();
+    const token = (params.get('token') || '').trim();
+    if (/^https?:\/\//i.test(url)) {
       window.history.replaceState(null, '', window.location.pathname + window.location.search);
-      return decoded;
+      return { url, token };
     }
   } catch {
     // Ignore malformed hash
   }
-  return '';
+  return { url: '', token: '' };
 }
 
 function hasPassed705AmToday(now: Date): boolean {
@@ -280,7 +298,7 @@ interface RemoteSheetPayload {
 }
 
 function loadInitialWorkspace(): WorkspaceState {
-  const hashSyncUrl = extractSyncUrlFromHash();
+  const { url: hashSyncUrl, token: hashSyncToken } = extractSyncParamsFromHash();
   if (typeof window === 'undefined') return createSeedWorkspace();
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -292,6 +310,7 @@ function loadInitialWorkspace(): WorkspaceState {
           settings: {
             ...seed.settings,
             gasWebAppUrlOverride: hashSyncUrl,
+            ...(hashSyncToken ? { syncSecret: hashSyncToken } : {}),
             offlineMode: false,
             hasPendingSync: false,
             pendingSyncCount: 0,
@@ -332,6 +351,7 @@ function loadInitialWorkspace(): WorkspaceState {
         ? {
             ...baseSettings,
             gasWebAppUrlOverride: hashSyncUrl,
+            ...(hashSyncToken ? { syncSecret: hashSyncToken } : {}),
             offlineMode: false,
           }
         : baseSettings,
@@ -347,7 +367,11 @@ function loadInitialWorkspace(): WorkspaceState {
     return hashSyncUrl
       ? {
           ...seed,
-          settings: { ...seed.settings, gasWebAppUrlOverride: hashSyncUrl },
+          settings: {
+            ...seed.settings,
+            gasWebAppUrlOverride: hashSyncUrl,
+            ...(hashSyncToken ? { syncSecret: hashSyncToken } : {}),
+          },
           deletedIds: {},
         }
       : { ...seed, deletedIds: {} };
@@ -383,12 +407,16 @@ function mergeRemoteDataIntoState(
 
   // Extract settings from Sheet Settings tab (defaultReminderEmail & deletedIds)
   let remoteEmail = '';
+  let remoteEmailUpdatedAt = '';
+  let hasRemoteEmailRow = false;
   let remoteDeletedIds: Record<string, string> = {};
   if (Array.isArray(d.settings)) {
     for (const row of d.settings) {
       if (!row || !row.key) continue;
-      if (row.key === 'defaultReminderEmail' && row.value) {
-        remoteEmail = String(row.value).trim();
+      if (row.key === 'defaultReminderEmail') {
+        hasRemoteEmailRow = true;
+        remoteEmail = String(row.value || '').trim();
+        remoteEmailUpdatedAt = String(row.updatedAt || '');
       } else if (row.key === 'deletedIds' && row.value) {
         try {
           const parsedDel = JSON.parse(String(row.value)) as Record<string, string>;
@@ -452,29 +480,36 @@ function mergeRemoteDataIntoState(
 
   const nextTasks =
     isFreshDevice && remoteHasData
-      ? remoteTasks.filter((t) => !combinedDeleted[t.id])
+      ? remoteTasks.filter((t) => !isDeletedByTombstone(t, combinedDeleted))
       : mergeRecordsById(prev.tasks, remoteTasks, combinedDeleted);
 
   const nextCalendar =
     isFreshDevice && remoteHasData
-      ? remoteCalendar.filter((ev) => !combinedDeleted[ev.id])
+      ? remoteCalendar.filter((ev) => !isDeletedByTombstone(ev, combinedDeleted))
       : mergeRecordsById(prev.calendarEvents, remoteCalendar, combinedDeleted);
 
   const nextYearly = ensureAutoRecreatedYearlyProjects(
     isFreshDevice && remoteHasData
-      ? remoteYearly.filter((p) => !combinedDeleted[p.id])
+      ? remoteYearly.filter((p) => !isDeletedByTombstone(p, combinedDeleted))
       : mergeRecordsById(prev.yearlyProjects, remoteYearly, combinedDeleted)
   );
 
   const nextBrainDump =
     isFreshDevice && remoteHasData
-      ? remoteBrainDump.filter((b) => !combinedDeleted[b.id])
+      ? remoteBrainDump.filter((b) => !isDeletedByTombstone(b, combinedDeleted))
       : mergeRecordsById(prev.brainDump, remoteBrainDump, combinedDeleted);
 
-  const resolvedEmail =
-    isFreshDevice && remoteEmail
-      ? remoteEmail
-      : prev.settings.defaultReminderEmail || remoteEmail;
+  const localEmailUpdatedAt = String(prev.settings.defaultReminderEmailUpdatedAt || '');
+  const shouldUseRemoteEmail =
+    hasRemoteEmailRow &&
+    (isFreshDevice ||
+      (!prev.settings.defaultReminderEmail && Boolean(remoteEmail)) ||
+      (Boolean(remoteEmailUpdatedAt) && remoteEmailUpdatedAt > localEmailUpdatedAt));
+
+  const resolvedEmail = shouldUseRemoteEmail ? remoteEmail : prev.settings.defaultReminderEmail;
+  const resolvedEmailUpdatedAt = shouldUseRemoteEmail
+    ? remoteEmailUpdatedAt || localEmailUpdatedAt
+    : localEmailUpdatedAt;
 
   const nowIso = new Date().toISOString();
 
@@ -490,6 +525,7 @@ function mergeRemoteDataIntoState(
     settings: {
       ...prev.settings,
       defaultReminderEmail: resolvedEmail,
+      defaultReminderEmailUpdatedAt: resolvedEmailUpdatedAt,
       lastSyncedAt: nowIso,
       lastEmailLogRefreshDate: options?.markEmailLogRefreshed
         ? todayISO()
@@ -512,6 +548,7 @@ export function useWorkspaceStore() {
 
   const syncInFlightRef = useRef(false);
   const urgentSyncRef = useRef(false);
+  const forceReplaceRemoteRef = useRef(false);
   const lastRemoteCheckRef = useRef<number>(0);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevOnlineRef = useRef<boolean>(isOnline);
@@ -524,6 +561,22 @@ export function useWorkspaceStore() {
     return override || configUrl || '';
   }, [state.settings.gasWebAppUrlOverride]);
 
+  const syncSecret = useMemo(() => {
+    const override = state.settings.syncSecret?.trim();
+    const configSecret =
+      typeof window !== 'undefined' ? window.__APP_CONFIG__?.SYNC_SECRET?.trim() : '';
+    return override || configSecret || '';
+  }, [state.settings.syncSecret]);
+
+  const buildGasGetUrl = useCallback(
+    (action: string, targetUrl = gasWebAppUrl, token = syncSecret) => {
+      const sep = targetUrl.includes('?') ? '&' : '?';
+      const tokenParam = token ? `&token=${encodeURIComponent(token)}` : '';
+      return `${targetUrl}${sep}action=${encodeURIComponent(action)}${tokenParam}`;
+    },
+    [gasWebAppUrl, syncSecret]
+  );
+
   // Persist to localStorage immediately on every change (offline-first)
   useEffect(() => {
     try {
@@ -535,7 +588,7 @@ export function useWorkspaceStore() {
 
   // Helper to push a concrete snapshot to Google Sheets
   const pushSnapshotToSheets = useCallback(
-    async (snapshot: WorkspaceState, targetUrl: string) => {
+    async (snapshot: WorkspaceState, targetUrl: string, token = syncSecret) => {
       const nowIso = new Date().toISOString();
       const departmentNameMap: Record<string, string> = {};
       for (const dept of snapshot.departments) {
@@ -551,6 +604,7 @@ export function useWorkspaceStore() {
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({
           action: 'syncAll',
+          ...(token ? { token } : {}),
           data: {
             departments: snapshot.departments,
             tasks: snapshot.tasks.map((t) => ({
@@ -567,7 +621,7 @@ export function useWorkspaceStore() {
               {
                 key: 'defaultReminderEmail',
                 value: snapshot.settings.defaultReminderEmail,
-                updatedAt: nowIso,
+                updatedAt: snapshot.settings.defaultReminderEmailUpdatedAt || nowIso,
               },
               {
                 key: 'deletedIds',
@@ -589,7 +643,7 @@ export function useWorkspaceStore() {
       }
       return true;
     },
-    []
+    [syncSecret]
   );
 
   // Pull latest data from Google Sheets and merge cleanly
@@ -613,12 +667,15 @@ export function useWorkspaceStore() {
       syncInFlightRef.current = true;
       setIsSyncing(true);
       try {
-        const res = await fetch(`${gasWebAppUrl}?action=loadAll`);
+        const res = await fetch(buildGasGetUrl('loadAll'));
         const json = (await res.json()) as {
           ok?: boolean;
+          error?: string;
           data?: RemoteSheetPayload;
         };
-        if (!json.ok || !json.data) throw new Error('Could not read workspace data from Sheet.');
+        if (!json.ok || !json.data) {
+          throw new Error(json.error || 'Could not read workspace data from Sheet.');
+        }
 
         const remoteData = json.data;
         lastRemoteCheckRef.current = Date.now();
@@ -675,7 +732,7 @@ export function useWorkspaceStore() {
         setIsSyncing(false);
       }
     },
-    [gasWebAppUrl, isOnline]
+    [gasWebAppUrl, isOnline, buildGasGetUrl]
   );
 
   // Bidirectional sync: pulls remote changes, merges by updatedAt + tombstones, then pushes merged state
@@ -699,25 +756,41 @@ export function useWorkspaceStore() {
 
       syncInFlightRef.current = true;
       urgentSyncRef.current = false;
+      const shouldReplaceRemote = forceReplaceRemoteRef.current;
+      forceReplaceRemoteRef.current = false;
       setIsSyncing(true);
+      let needsFollowUpSync = false;
       try {
         const startingPendingCount = stateRef.current.settings.pendingSyncCount ?? 0;
         let mergedSnapshot = explicitState ?? stateRef.current;
+        let pulledRemoteData: RemoteSheetPayload | null = null;
 
         // Pull first so edits made on your other devices (phone, iPad, laptop) are never overwritten
-        try {
-          const pullRes = await fetch(`${gasWebAppUrl}?action=loadAll`);
-          const pullJson = (await pullRes.json()) as {
-            ok?: boolean;
-            data?: RemoteSheetPayload;
-          };
-          if (pullJson.ok && pullJson.data) {
-            // Re-read latest local state so deletions made during the pull are preserved
-            const latestLocal = explicitState ?? stateRef.current;
-            mergedSnapshot = mergeRemoteDataIntoState(latestLocal, pullJson.data);
+        // (Skipped when explicitly restoring a full backup so older snapshots aren't repopulated)
+        if (!shouldReplaceRemote) {
+          try {
+            const pullRes = await fetch(buildGasGetUrl('loadAll'));
+            const pullJson = (await pullRes.json()) as {
+              ok?: boolean;
+              error?: string;
+              data?: RemoteSheetPayload;
+            };
+            if (!pullJson.ok && pullJson.error) {
+              throw new Error(pullJson.error);
+            }
+            if (pullJson.ok && pullJson.data) {
+              pulledRemoteData = pullJson.data;
+              // Re-read latest local state so deletions made during the pull are preserved
+              const latestLocal = explicitState ?? stateRef.current;
+              mergedSnapshot = mergeRemoteDataIntoState(latestLocal, pullJson.data);
+            }
+          } catch (pullErr) {
+            // Surface authorization errors immediately rather than attempting an unauthorized push
+            if (pullErr instanceof Error && /unauthorized/i.test(pullErr.message)) {
+              throw pullErr;
+            }
+            // If pull fails transiently, proceed with pushing local snapshot
           }
-        } catch {
-          // If pull fails transiently, proceed with pushing local snapshot
         }
 
         await pushSnapshotToSheets(mergedSnapshot, gasWebAppUrl);
@@ -728,13 +801,18 @@ export function useWorkspaceStore() {
           const hadEditsDuringSync =
             !explicitState && (latest.settings.pendingSyncCount ?? 0) > startingPendingCount;
           if (hadEditsDuringSync) {
-            // Preserve edits/deletions made while this sync was in flight and let auto-sync push them next
+            needsFollowUpSync = true;
+            // Re-merge any pulled remote changes into latest local edits so neither side is lost
+            const remerged = pulledRemoteData
+              ? mergeRemoteDataIntoState(latest, pulledRemoteData)
+              : latest;
             return {
-              ...latest,
+              ...remerged,
               settings: {
-                ...latest.settings,
+                ...remerged.settings,
                 lastSyncedAt: syncedAt,
                 hasPendingSync: true,
+                pendingSyncCount: (remerged.settings.pendingSyncCount ?? 0) + 1,
               },
             };
           }
@@ -752,6 +830,9 @@ export function useWorkspaceStore() {
         if (!silent) setSyncMessage('All devices synced with Google Sheets.');
         return true;
       } catch (err) {
+        if (shouldReplaceRemote) {
+          forceReplaceRemoteRef.current = true;
+        }
         if (!silent) {
           setSyncMessage(
             err instanceof Error
@@ -763,9 +844,12 @@ export function useWorkspaceStore() {
       } finally {
         syncInFlightRef.current = false;
         setIsSyncing(false);
+        if (needsFollowUpSync) {
+          urgentSyncRef.current = true;
+        }
       }
     },
-    [gasWebAppUrl, isOnline, pushSnapshotToSheets]
+    [gasWebAppUrl, isOnline, pushSnapshotToSheets, buildGasGetUrl]
   );
 
   // 1. Initial sync on mount or when a new Web App URL is linked
@@ -985,6 +1069,7 @@ export function useWorkspaceStore() {
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'sendReminderEmail',
+            ...(syncSecret ? { token: syncSecret } : {}),
             type: 'task-reminder',
             to,
             subject,
@@ -1040,7 +1125,7 @@ export function useWorkspaceStore() {
         };
       }
     },
-    [gasWebAppUrl, isOnline]
+    [gasWebAppUrl, isOnline, syncSecret]
   );
 
   const sendChecklistStepReminder = useCallback(
@@ -1119,6 +1204,7 @@ export function useWorkspaceStore() {
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'sendReminderEmail',
+            ...(syncSecret ? { token: syncSecret } : {}),
             type: 'task-reminder',
             to,
             subject,
@@ -1180,16 +1266,20 @@ export function useWorkspaceStore() {
         };
       }
     },
-    [gasWebAppUrl, isOnline]
+    [gasWebAppUrl, isOnline, syncSecret]
   );
 
   const sendTestEmail = useCallback(
     async (
       recipientOverride?: string,
-      gasUrlOverride?: string
+      gasUrlOverride?: string,
+      syncSecretOverride?: string
     ): Promise<{ ok: boolean; note: string }> => {
       const to = (recipientOverride || stateRef.current.settings.defaultReminderEmail).trim();
       const targetUrl = (gasUrlOverride || gasWebAppUrl).trim();
+      const targetToken = (
+        syncSecretOverride !== undefined ? syncSecretOverride : syncSecret
+      ).trim();
 
       if (!to || !to.includes('@')) {
         return {
@@ -1224,6 +1314,7 @@ export function useWorkspaceStore() {
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
             action: 'sendTestEmail',
+            ...(targetToken ? { token: targetToken } : {}),
             type: 'test',
             to,
             subject,
@@ -1271,7 +1362,7 @@ export function useWorkspaceStore() {
         return { ok: false, note: errMsg };
       }
     },
-    [gasWebAppUrl, isOnline]
+    [gasWebAppUrl, isOnline, syncSecret]
   );
 
   // Flush queued offline email reminders automatically when online & URL configured
@@ -1289,6 +1380,7 @@ export function useWorkspaceStore() {
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify({
               action: 'sendReminderEmail',
+              ...(syncSecret ? { token: syncSecret } : {}),
               type: 'task-reminder',
               to: item.to,
               subject: item.subject,
@@ -1346,7 +1438,7 @@ export function useWorkspaceStore() {
       }
     };
     void flush();
-  }, [isOnline, gasWebAppUrl, state.emailOutbox.length]);
+  }, [isOnline, gasWebAppUrl, syncSecret, state.emailOutbox.length]);
 
   // Mutations (every mutation updates updatedAt and marks pending sync for offline-first + multi-device sync)
   const updateDepartment = (id: DepartmentId, patch: Partial<DepartmentConfig>) => {
@@ -1387,22 +1479,30 @@ export function useWorkspaceStore() {
   };
 
   const deleteTask = (id: string) => {
-    const now = new Date().toISOString();
     urgentSyncRef.current = true;
-    setState((prev) => ({
-      ...prev,
-      tasks: prev.tasks.filter((t) => t.id !== id),
-      deletedIds: { ...(prev.deletedIds ?? {}), [id]: now },
-      settings: markDirty(prev),
-    }));
+    setState((prev) => {
+      const target = prev.tasks.find((t) => t.id === id);
+      const delTs = newerTimestampIso(target?.updatedAt);
+      return {
+        ...prev,
+        tasks: prev.tasks.filter((t) => t.id !== id),
+        deletedIds: { ...(prev.deletedIds ?? {}), [id]: delTs },
+        settings: markDirty(prev),
+      };
+    });
   };
 
   const mergeTasks = (incoming: TaskItem[]) => {
     setState((prev) => {
       const existingIds = new Set(prev.tasks.map((t) => t.id));
-      const fresh = incoming.filter((t) => !existingIds.has(t.id)).map(normalizeTask);
       const nextDeleted = { ...(prev.deletedIds ?? {}) };
-      for (const item of fresh) delete nextDeleted[item.id];
+      const fresh = incoming
+        .filter((t) => !existingIds.has(t.id))
+        .map((t) => {
+          const prevDel = nextDeleted[t.id];
+          delete nextDeleted[t.id];
+          return normalizeTask({ ...t, updatedAt: newerTimestampIso(prevDel || t.updatedAt) });
+        });
       return {
         ...prev,
         tasks: [...fresh, ...prev.tasks],
@@ -1439,14 +1539,17 @@ export function useWorkspaceStore() {
   };
 
   const deleteCalendarEvent = (id: string) => {
-    const now = new Date().toISOString();
     urgentSyncRef.current = true;
-    setState((prev) => ({
-      ...prev,
-      calendarEvents: prev.calendarEvents.filter((e) => e.id !== id),
-      deletedIds: { ...(prev.deletedIds ?? {}), [id]: now },
-      settings: markDirty(prev),
-    }));
+    setState((prev) => {
+      const target = prev.calendarEvents.find((e) => e.id === id);
+      const delTs = newerTimestampIso(target?.updatedAt);
+      return {
+        ...prev,
+        calendarEvents: prev.calendarEvents.filter((e) => e.id !== id),
+        deletedIds: { ...(prev.deletedIds ?? {}), [id]: delTs },
+        settings: markDirty(prev),
+      };
+    });
   };
 
   const addYearlyProject = (input: Omit<YearlyProject, 'id' | 'updatedAt'>) => {
@@ -1509,14 +1612,17 @@ export function useWorkspaceStore() {
   };
 
   const deleteYearlyProject = (id: string) => {
-    const now = new Date().toISOString();
     urgentSyncRef.current = true;
-    setState((prev) => ({
-      ...prev,
-      yearlyProjects: prev.yearlyProjects.filter((p) => p.id !== id),
-      deletedIds: { ...(prev.deletedIds ?? {}), [id]: now },
-      settings: markDirty(prev),
-    }));
+    setState((prev) => {
+      const target = prev.yearlyProjects.find((p) => p.id === id);
+      const delTs = newerTimestampIso(target?.updatedAt);
+      return {
+        ...prev,
+        yearlyProjects: prev.yearlyProjects.filter((p) => p.id !== id),
+        deletedIds: { ...(prev.deletedIds ?? {}), [id]: delTs },
+        settings: markDirty(prev),
+      };
+    });
   };
 
   const rolloverYearlyProject = (id: string, nextAcademicYear: string) => {
@@ -1542,12 +1648,15 @@ export function useWorkspaceStore() {
   const mergeYearlyProjects = (incoming: YearlyProject[]) => {
     setState((prev) => {
       const existingIds = new Set(prev.yearlyProjects.map((p) => p.id));
+      const nextDeleted = { ...(prev.deletedIds ?? {}) };
       const fresh = incoming
         .filter((p) => !existingIds.has(p.id))
-        .map(normalizeYearlyProject);
+        .map((p) => {
+          const prevDel = nextDeleted[p.id];
+          delete nextDeleted[p.id];
+          return normalizeYearlyProject({ ...p, updatedAt: newerTimestampIso(prevDel || p.updatedAt) });
+        });
       if (fresh.length === 0) return prev;
-      const nextDeleted = { ...(prev.deletedIds ?? {}) };
-      for (const item of fresh) delete nextDeleted[item.id];
       return {
         ...prev,
         yearlyProjects: ensureAutoRecreatedYearlyProjects([...fresh, ...prev.yearlyProjects]),
@@ -1587,25 +1696,31 @@ export function useWorkspaceStore() {
   };
 
   const deleteBrainDumpItem = (id: string) => {
-    const now = new Date().toISOString();
     urgentSyncRef.current = true;
-    setState((prev) => ({
-      ...prev,
-      brainDump: prev.brainDump.filter((b) => b.id !== id),
-      deletedIds: { ...(prev.deletedIds ?? {}), [id]: now },
-      settings: markDirty(prev),
-    }));
+    setState((prev) => {
+      const target = prev.brainDump.find((b) => b.id === id);
+      const delTs = newerTimestampIso(target?.updatedAt);
+      return {
+        ...prev,
+        brainDump: prev.brainDump.filter((b) => b.id !== id),
+        deletedIds: { ...(prev.deletedIds ?? {}), [id]: delTs },
+        settings: markDirty(prev),
+      };
+    });
   };
 
   const mergeBrainDumpItems = (incoming: BrainDumpItem[]) => {
     setState((prev) => {
       const existingIds = new Set(prev.brainDump.map((b) => b.id));
+      const nextDeleted = { ...(prev.deletedIds ?? {}) };
       const fresh = incoming
         .filter((b) => !existingIds.has(b.id))
-        .map(normalizeBrainDumpItem);
+        .map((b) => {
+          const prevDel = nextDeleted[b.id];
+          delete nextDeleted[b.id];
+          return normalizeBrainDumpItem({ ...b, updatedAt: newerTimestampIso(prevDel || b.updatedAt) });
+        });
       if (fresh.length === 0) return prev;
-      const nextDeleted = { ...(prev.deletedIds ?? {}) };
-      for (const item of fresh) delete nextDeleted[item.id];
       return {
         ...prev,
         brainDump: [...fresh, ...prev.brainDump],
@@ -1658,6 +1773,9 @@ export function useWorkspaceStore() {
           ...patch,
           ...(emailChanged
             ? {
+                defaultReminderEmailUpdatedAt: newerTimestampIso(
+                  prev.settings.defaultReminderEmailUpdatedAt
+                ),
                 hasPendingSync: true,
                 pendingSyncCount: (prev.settings.pendingSyncCount ?? 0) + 1,
               }
@@ -1682,41 +1800,104 @@ export function useWorkspaceStore() {
 
   const clearEmailHistory = () => {
     setState((prev) => ({ ...prev, emailHistory: [] }));
+    if (gasWebAppUrl && isOnline) {
+      void fetch(gasWebAppUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'clearEmailLog',
+          ...(syncSecret ? { token: syncSecret } : {}),
+        }),
+      }).catch(() => {
+        // Ignore network errors when clearing remote email log
+      });
+    }
   };
 
   const restoreFullBackup = (backup: WorkspaceState) => {
-    const restoredTasks = Array.isArray(backup.tasks) ? backup.tasks.map(normalizeTask) : [];
-    const restoredYearly = Array.isArray(backup.yearlyProjects)
-      ? backup.yearlyProjects.map(normalizeYearlyProject)
-      : [];
-    const restoredEvents = Array.isArray(backup.calendarEvents)
-      ? backup.calendarEvents.map(normalizeCalendarEvent)
-      : [];
-    const restoredDump = Array.isArray(backup.brainDump)
-      ? backup.brainDump.map(normalizeBrainDumpItem)
-      : [];
-    const nextDeleted = pruneDeletedIds(backup.deletedIds);
-    for (const item of [...restoredTasks, ...restoredYearly, ...restoredEvents, ...restoredDump]) {
-      delete nextDeleted[item.id];
-    }
     urgentSyncRef.current = true;
-    setState((prev) => ({
-      ...backup,
-      tasks: restoredTasks,
-      yearlyProjects: restoredYearly,
-      calendarEvents: restoredEvents,
-      brainDump: restoredDump,
-      emailHistory: filterRecentEmailHistory(
-        Array.isArray(backup.emailHistory) ? backup.emailHistory : [],
-        3
-      ),
-      deletedIds: nextDeleted,
-      settings: {
-        ...backup.settings,
-        hasPendingSync: true,
-        pendingSyncCount: (prev.settings.pendingSyncCount ?? 0) + 1,
-      },
-    }));
+    forceReplaceRemoteRef.current = true;
+    setState((prev) => {
+      const nextDeleted: Record<string, string> = {
+        ...pruneDeletedIds(prev.deletedIds),
+        ...pruneDeletedIds(backup.deletedIds),
+      };
+      const restoredTasks = (Array.isArray(backup.tasks) ? backup.tasks : []).map((t) => {
+        const prevDel = nextDeleted[t.id];
+        delete nextDeleted[t.id];
+        return normalizeTask({ ...t, updatedAt: newerTimestampIso(prevDel || t.updatedAt) });
+      });
+      const restoredYearly = (Array.isArray(backup.yearlyProjects)
+        ? backup.yearlyProjects
+        : []
+      ).map((p) => {
+        const prevDel = nextDeleted[p.id];
+        delete nextDeleted[p.id];
+        return normalizeYearlyProject({
+          ...p,
+          updatedAt: newerTimestampIso(prevDel || p.updatedAt),
+        });
+      });
+      const restoredEvents = (Array.isArray(backup.calendarEvents)
+        ? backup.calendarEvents
+        : []
+      ).map((e) => {
+        const prevDel = nextDeleted[e.id];
+        delete nextDeleted[e.id];
+        return normalizeCalendarEvent({
+          ...e,
+          updatedAt: newerTimestampIso(prevDel || e.updatedAt),
+        });
+      });
+      const restoredDump = (Array.isArray(backup.brainDump) ? backup.brainDump : []).map((b) => {
+        const prevDel = nextDeleted[b.id];
+        delete nextDeleted[b.id];
+        return normalizeBrainDumpItem({
+          ...b,
+          updatedAt: newerTimestampIso(prevDel || b.updatedAt),
+        });
+      });
+
+      // Tombstone items that existed locally right before restore but aren't in the backup
+      const restoredIdSet = new Set([
+        ...restoredTasks.map((i) => i.id),
+        ...restoredYearly.map((i) => i.id),
+        ...restoredEvents.map((i) => i.id),
+        ...restoredDump.map((i) => i.id),
+      ]);
+      for (const existing of [
+        ...prev.tasks,
+        ...prev.yearlyProjects,
+        ...prev.calendarEvents,
+        ...prev.brainDump,
+      ]) {
+        if (!restoredIdSet.has(existing.id)) {
+          nextDeleted[existing.id] = newerTimestampIso(existing.updatedAt);
+        }
+      }
+
+      return {
+        ...backup,
+        tasks: restoredTasks,
+        yearlyProjects: restoredYearly,
+        calendarEvents: restoredEvents,
+        brainDump: restoredDump,
+        emailHistory: filterRecentEmailHistory(
+          Array.isArray(backup.emailHistory) ? backup.emailHistory : [],
+          3
+        ),
+        deletedIds: nextDeleted,
+        settings: {
+          ...prev.settings,
+          ...backup.settings,
+          gasWebAppUrlOverride:
+            backup.settings?.gasWebAppUrlOverride || prev.settings.gasWebAppUrlOverride,
+          syncSecret: backup.settings?.syncSecret ?? prev.settings.syncSecret,
+          hasPendingSync: true,
+          pendingSyncCount: (prev.settings.pendingSyncCount ?? 0) + 1,
+        },
+      };
+    });
   };
 
   const clearSampleData = () => {
@@ -1741,15 +1922,23 @@ export function useWorkspaceStore() {
       return { tasks: 0, yearlyProjects: 0, brainDump: 0, total: 0 };
     }
 
-    const now = new Date().toISOString();
     const tombstones: Record<string, string> = {};
+    const existingUpdatedById = new Map<string, string>();
+    for (const item of [
+      ...current.tasks,
+      ...current.calendarEvents,
+      ...current.yearlyProjects,
+      ...current.brainDump,
+    ]) {
+      existingUpdatedById.set(item.id, item.updatedAt);
+    }
     for (const id of [
       ...SAMPLE_DATA_IDS.tasks,
       ...SAMPLE_DATA_IDS.calendarEvents,
       ...SAMPLE_DATA_IDS.yearlyProjects,
       ...SAMPLE_DATA_IDS.brainDump,
     ]) {
-      tombstones[id] = now;
+      tombstones[id] = newerTimestampIso(existingUpdatedById.get(id));
     }
 
     urgentSyncRef.current = true;
@@ -1781,6 +1970,7 @@ export function useWorkspaceStore() {
     isSyncing,
     syncMessage,
     gasWebAppUrl,
+    syncSecret,
     toggleOfflineMode,
     syncToGoogleSheets,
     pullFromGoogleSheets,

@@ -319,18 +319,24 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                     <div className="w-full space-y-0.5 text-[10px] leading-tight">
                       {cellTasks.length > 0 && (
                         <div className="truncate font-medium text-amber-700 dark:text-amber-300">
-                          {cellTasks.length} {cellTasks.length === 1 ? 'task' : 'tasks'}
-                          {cellTasks.length === 1 && cellTasks[0].dueTime && formatTime12h(cellTasks[0].dueTime) && (
-                            <span className="hidden sm:inline font-mono font-normal">
-                              {' · '}
-                              {formatTime12h(cellTasks[0].dueTime)}
-                            </span>
-                          )}
+                          <span className="sm:hidden">{cellTasks.length}t</span>
+                          <span className="hidden sm:inline">
+                            {cellTasks.length} {cellTasks.length === 1 ? 'task' : 'tasks'}
+                          </span>
+                          {cellTasks.length === 1 &&
+                            cellTasks[0].dueTime &&
+                            formatTime12h(cellTasks[0].dueTime) && (
+                              <span className="hidden xl:inline font-mono font-normal">
+                                {' · '}
+                                {formatTime12h(cellTasks[0].dueTime)}
+                              </span>
+                            )}
                         </div>
                       )}
                       {cellYearly.length > 0 && (
                         <div className="truncate font-medium text-indigo-700 dark:text-indigo-300">
-                          {cellYearly.length} yearly
+                          <span className="sm:hidden">{cellYearly.length}y</span>
+                          <span className="hidden sm:inline">{cellYearly.length} yearly</span>
                         </div>
                       )}
                     </div>
@@ -344,8 +350,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         {/* Selected Day Deadlines Panel */}
         <div className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
-            <div>
-              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+            <div className="shrink-0">
+              <h3 className="text-base font-semibold whitespace-nowrap text-slate-900 dark:text-slate-100">
                 {formatShortDate(selectedDate)}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">

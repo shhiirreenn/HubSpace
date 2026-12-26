@@ -749,7 +749,7 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
                                       setEditStepDueDate(val);
                                       if (!val) setEditStepReminder(false);
                                     }}
-                                    placeholder="Optional due date"
+                                    placeholder="Due date"
                                     ariaLabel="Optional mini due date for checklist step"
                                   />
                                 </div>
@@ -1006,7 +1006,7 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
                               emailReminderEnabled: val ? draft.emailReminderEnabled : false,
                             })
                           }
-                          placeholder="Optional due date"
+                          placeholder="Due date"
                           ariaLabel="Optional mini due date for new step"
                         />
                       </div>
@@ -1205,7 +1205,7 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
                         />
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <div className="w-40">
+                          <div className="w-44">
                             <DatePickerField
                               value={step.dueDate}
                               onChange={(val) =>
@@ -1214,7 +1214,7 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
                                   emailReminderEnabled: val ? step.emailReminderEnabled : false,
                                 })
                               }
-                              placeholder="Optional due date"
+                              placeholder="Due date"
                               ariaLabel={`Optional due date for step ${index + 1}`}
                               align="right"
                             />

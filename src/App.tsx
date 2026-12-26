@@ -23,6 +23,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { SetupGuideView } from './components/SetupGuideView';
 import { SplitTasksView } from './components/SplitTasksView';
 import { YearlyProjectsView } from './components/YearlyProjectsView';
+import { usePomodoroTimer } from './hooks/usePomodoroTimer';
 import { useTheme } from './hooks/useTheme';
 import { useWorkspaceStore } from './hooks/useWorkspaceStore';
 import type { ActiveTab } from './types';
@@ -57,6 +58,7 @@ export default function App() {
     isSyncing,
     syncMessage,
     gasWebAppUrl,
+    syncSecret,
     toggleOfflineMode,
     syncToGoogleSheets,
     pullFromGoogleSheets,
@@ -86,6 +88,7 @@ export default function App() {
     restoreFullBackup,
   } = useWorkspaceStore();
 
+  const pomodoroTimer = usePomodoroTimer(state.pomodoro, incrementPomodoroSession);
   const currentNav = NAV_ITEMS.find((n) => n.id === activeTab) ?? NAV_ITEMS[0];
 
   return (
@@ -193,14 +196,14 @@ export default function App() {
               </span>
             </div>
 
-            {/* Zone 2: Compact Pomodoro quick timer on desktop */}
-            <div className="hidden md:flex items-center">
+            {/* Zone 2: Compact Pomodoro quick timer (synced with Dashboard Focus Timer) */}
+            <div className="flex items-center">
               <PomodoroWidget
                 compact
                 pomodoro={state.pomodoro}
+                timer={pomodoroTimer}
                 tasks={state.tasks}
                 departments={state.departments}
-                onCompleteSession={incrementPomodoroSession}
                 onUpdateSettings={updatePomodoroSettings}
               />
             </div>
@@ -327,12 +330,12 @@ export default function App() {
                 tasks={state.tasks}
                 yearlyProjects={state.yearlyProjects}
                 pomodoro={state.pomodoro}
+                pomodoroTimer={pomodoroTimer}
                 defaultReminderEmail={state.settings.defaultReminderEmail}
                 onUpdateDepartment={updateDepartment}
                 onUpdateTask={updateTask}
                 onAddTask={addTask}
                 onSendReminderEmail={sendTaskEmailReminder}
-                onCompletePomodoro={incrementPomodoroSession}
                 onUpdatePomodoro={updatePomodoroSettings}
                 onNavigate={setActiveTab}
               />
@@ -404,6 +407,7 @@ export default function App() {
                 settings={state.settings}
                 emailHistory={state.emailHistory}
                 resolvedGasUrl={gasWebAppUrl}
+                resolvedSyncSecret={syncSecret}
                 isOnline={isOnline}
                 networkOnline={networkOnline}
                 offlineMode={offlineMode}
@@ -449,11 +453,11 @@ export default function App() {
         })}
       </nav>
 
-      {/* Non-intrusive Offline Mode Toast */}
+      {/* Non-intrusive Offline Mode Toast (positioned bottom-right on desktop so it never overlaps the sidebar) */}
       {!isOnline && (
         <div
           role="status"
-          className="fixed bottom-16 left-4 z-50 flex items-center gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 shadow-md lg:bottom-4 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
+          className="fixed bottom-16 left-4 right-4 z-50 flex items-center justify-between gap-2.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900 shadow-md sm:right-auto lg:bottom-4 lg:left-auto lg:right-4 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200"
         >
           <WifiOff className="h-3.5 w-3.5 shrink-0" />
           <span>

@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
+import type { PomodoroController } from '../hooks/usePomodoroTimer';
 import type {
   ActiveTab,
   DepartmentConfig,
@@ -66,6 +67,7 @@ interface DashboardViewProps {
   tasks: TaskItem[];
   yearlyProjects: YearlyProject[];
   pomodoro: PomodoroSettings;
+  pomodoroTimer: PomodoroController;
   defaultReminderEmail: string;
   onUpdateDepartment: (id: DepartmentId, patch: Partial<DepartmentConfig>) => void;
   onUpdateTask: (id: string, patch: Partial<TaskItem>) => void;
@@ -73,7 +75,6 @@ interface DashboardViewProps {
     input: Omit<TaskItem, 'id' | 'createdAt' | 'updatedAt' | 'reminderSent'>
   ) => void;
   onSendReminderEmail: (task: TaskItem) => Promise<{ ok: boolean; note: string }>;
-  onCompletePomodoro: () => void;
   onUpdatePomodoro: (patch: Partial<PomodoroSettings>) => void;
   onNavigate: (tab: ActiveTab) => void;
 }
@@ -83,12 +84,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   tasks,
   yearlyProjects,
   pomodoro,
+  pomodoroTimer,
   defaultReminderEmail,
   onUpdateDepartment,
   onUpdateTask,
   onAddTask,
   onSendReminderEmail,
-  onCompletePomodoro,
   onUpdatePomodoro,
   onNavigate,
 }) => {
@@ -469,9 +470,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       <section aria-label="Focus Timer and Upcoming Deadlines" className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <PomodoroWidget
           pomodoro={pomodoro}
+          timer={pomodoroTimer}
           tasks={tasks}
           departments={departments}
-          onCompleteSession={onCompletePomodoro}
           onUpdateSettings={onUpdatePomodoro}
         />
 

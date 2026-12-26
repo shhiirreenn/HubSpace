@@ -54,6 +54,7 @@ export default defineConfig(() => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+          globIgnores: ['assets/aistudio/**'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -95,7 +96,7 @@ export default defineConfig(() => {
         name: 'serve-and-copy-root-config',
         configureServer(server) {
           server.middlewares.use('/config.js', (_req, res, next) => {
-            const configPath = path.resolve(__dirname, 'config.js');
+            const configPath = path.resolve(import.meta.dirname, 'config.js');
             if (fs.existsSync(configPath)) {
               res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
               res.end(fs.readFileSync(configPath, 'utf-8'));
@@ -106,8 +107,8 @@ export default defineConfig(() => {
         },
         closeBundle(error?: Error): void {
           if (error) return;
-          const distDir = path.resolve(__dirname, 'dist');
-          const rootConfig = path.resolve(__dirname, 'config.js');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const rootConfig = path.resolve(import.meta.dirname, 'config.js');
           if (fs.existsSync(distDir) && fs.existsSync(rootConfig)) {
             fs.copyFileSync(rootConfig, path.resolve(distDir, 'config.js'));
           }
@@ -123,8 +124,8 @@ export default defineConfig(() => {
           if (error) {
             return;
           }
-          const distDir = path.resolve(__dirname, 'dist');
-          const srcAssets = path.resolve(__dirname, 'src/assets');
+          const distDir = path.resolve(import.meta.dirname, 'dist');
+          const srcAssets = path.resolve(import.meta.dirname, 'src/assets');
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
@@ -134,7 +135,7 @@ export default defineConfig(() => {
     ],
     resolve: {
       alias: {
-        '@': path.resolve(__dirname, '.'),
+        '@': path.resolve(import.meta.dirname, '.'),
       },
     },
     server: {

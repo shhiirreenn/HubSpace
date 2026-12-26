@@ -1,17 +1,20 @@
 import {
   Check,
   Copy,
+  Eye,
+  EyeOff,
   Link2,
   Mail,
   RefreshCw,
   RotateCcw,
   Save,
+  ShieldCheck,
   Smartphone,
   Trash2,
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import gasCodeRaw from '../../backend/Code.gs?raw';
 import type { EmailLogEntry, WorkspaceSettings } from '../types';
 import { filterRecentEmailHistory, formatDateTimeDisplay } from '../utils/workspace';
@@ -20,6 +23,7 @@ interface SetupGuideViewProps {
   settings: WorkspaceSettings;
   emailHistory: EmailLogEntry[];
   resolvedGasUrl: string;
+  resolvedSyncSecret: string;
   isOnline: boolean;
   networkOnline: boolean;
   offlineMode: boolean;
@@ -33,7 +37,8 @@ interface SetupGuideViewProps {
   onPullNow: () => Promise<boolean>;
   onSendTestEmail: (
     recipientOverride?: string,
-    gasUrlOverride?: string
+    gasUrlOverride?: string,
+    syncSecretOverride?: string
   ) => Promise<{ ok: boolean; note: string }>;
   onClearEmailHistory: () => void;
 }
@@ -56,6 +61,7 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
   settings,
   emailHistory,
   resolvedGasUrl,
+  resolvedSyncSecret,
   isOnline,
   networkOnline,
   offlineMode,
@@ -72,6 +78,8 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
 }) => {
   const [defaultEmail, setDefaultEmail] = useState(settings.defaultReminderEmail);
   const [urlOverride, setUrlOverride] = useState(settings.gasWebAppUrlOverride);
+  const [syncSecretDraft, setSyncSecretDraft] = useState(settings.syncSecret || '');
+  const [showSecret, setShowSecret] = useState(false);
   const [testEmailTarget, setTestEmailTarget] = useState(settings.defaultReminderEmail);
   const [isSendingTest, setIsSendingTest] = useState(false);
   const [testNotice, setTestNotice] = useState<{ ok: boolean; text: string } | null>(null);
@@ -79,6 +87,20 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
   const [savedNotice, setSavedNotice] = useState('');
   const [copiedScript, setCopiedScript] = useState(false);
   const [copiedDeviceLink, setCopiedDeviceLink] = useState(false);
+
+  // Keep form inputs in sync when remote pulls or device sync links update settings
+  useEffect(() => {
+    setDefaultEmail(settings.defaultReminderEmail);
+    setTestEmailTarget((prev) => (prev ? prev : settings.defaultReminderEmail));
+  }, [settings.defaultReminderEmail]);
+
+  useEffect(() => {
+    setUrlOverride(settings.gasWebAppUrlOverride);
+  }, [settings.gasWebAppUrlOverride]);
+
+  useEffect(() => {
+    setSyncSecretDraft(settings.syncSecret || '');
+  }, [settings.syncSecret]);
 
   const checklist = settings.setupChecklist ?? {};
   const recentEmailHistory = useMemo(
@@ -188,8 +210,10 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
   const deviceSyncLink = useMemo(() => {
     const activeUrl = (urlOverride || resolvedGasUrl).trim();
     if (!activeUrl || typeof window === 'undefined') return '';
-    return `${window.location.origin}${window.location.pathname}#sync=${encodeURIComponent(activeUrl)}`;
-  }, [urlOverride, resolvedGasUrl]);
+    const activeSecret = (syncSecretDraft || resolvedSyncSecret).trim();
+    const tokenPart = activeSecret ? `&token=${encodeURIComponent(activeSecret)}` : '';
+    return `${window.location.origin}${window.location.pathname}#sync=${encodeURIComponent(activeUrl)}${tokenPart}`;
+  }, [urlOverride, resolvedGasUrl, syncSecretDraft, resolvedSyncSecret]);
 
   const handleCopyDeviceLink = async () => {
     if (!deviceSyncLink) return;
@@ -209,6 +233,7 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
     onUpdateSettings({
       defaultReminderEmail: cleanedEmail,
       gasWebAppUrlOverride: urlOverride.trim(),
+      syncSecret: syncSecretDraft.trim(),
     });
     if (!testEmailTarget.trim() && cleanedEmail) {
       setTestEmailTarget(cleanedEmail);
@@ -221,9 +246,10 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
     e.preventDefault();
     const targetEmail = (testEmailTarget || defaultEmail || settings.defaultReminderEmail).trim();
     const targetUrl = (urlOverride || resolvedGasUrl).trim();
+    const targetSecret = (syncSecretDraft || resolvedSyncSecret).trim();
     setIsSendingTest(true);
     setTestNotice(null);
-    const res = await onSendTestEmail(targetEmail, targetUrl);
+    const res = await onSendTestEmail(targetEmail, targetUrl, targetSecret);
     setIsSendingTest(false);
     setTestNotice({ ok: res.ok, text: res.note });
   };
@@ -300,6 +326,33 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
               placeholder={resolvedGasUrl || 'https://script.google.com/macros/s/.../exec'}
               className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
             />
+          </div>
+          <div className="md:col-span-2">
+            <label
+              htmlFor="sync-passphrase-input"
+              className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-teal-600 dark:text-teal-400" />
+              <span>Optional Sync Passphrase (matches Apps Script SYNC_SECRET property)</span>
+            </label>
+            <div className="mt-1 flex items-center gap-2">
+              <input
+                id="sync-passphrase-input"
+                type={showSecret ? 'text' : 'password'}
+                value={syncSecretDraft}
+                onChange={(e) => setSyncSecretDraft(e.target.value)}
+                placeholder="Leave blank unless SYNC_SECRET is set in Apps Script Project Settings"
+                className="flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+              />
+              <button
+                type="button"
+                onClick={() => setShowSecret((v) => !v)}
+                aria-label={showSecret ? 'Hide sync passphrase' : 'Show sync passphrase'}
+                className="flex h-[36px] w-[36px] shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              >
+                {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
         </div>
 

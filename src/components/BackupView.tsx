@@ -54,18 +54,15 @@ export const BackupView: React.FC<BackupViewProps> = ({
 
   const sampleCounts = useMemo(() => {
     const taskSet = new Set<string>(SAMPLE_DATA_IDS.tasks);
-    const eventSet = new Set<string>(SAMPLE_DATA_IDS.calendarEvents);
     const yearlySet = new Set<string>(SAMPLE_DATA_IDS.yearlyProjects);
     const dumpSet = new Set<string>(SAMPLE_DATA_IDS.brainDump);
 
     const tasks = workspaceState.tasks.filter((t) => taskSet.has(t.id)).length;
-    const events = workspaceState.calendarEvents.filter((e) => eventSet.has(e.id)).length;
     const yearly = workspaceState.yearlyProjects.filter((p) => yearlySet.has(p.id)).length;
     const dump = workspaceState.brainDump.filter((b) => dumpSet.has(b.id)).length;
-    return { tasks, yearly, dump, total: tasks + events + yearly + dump };
+    return { tasks, yearly, dump, total: tasks + yearly + dump };
   }, [
     workspaceState.tasks,
-    workspaceState.calendarEvents,
     workspaceState.yearlyProjects,
     workspaceState.brainDump,
   ]);

@@ -95,7 +95,9 @@ export interface PomodoroSettings {
 
 export interface WorkspaceSettings {
   defaultReminderEmail: string;
+  defaultReminderEmailUpdatedAt?: string;
   gasWebAppUrlOverride: string;
+  syncSecret?: string;
   setupChecklist: Record<string, boolean>;
   lastSyncedAt: string;
   offlineMode?: boolean;
