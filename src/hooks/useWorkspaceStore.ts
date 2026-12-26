@@ -219,14 +219,12 @@ function mergeRecordsById<T extends { id: string; updatedAt?: string }>(
   const map = new Map<string, T>();
   for (const item of remoteItems) {
     if (!item || !item.id) continue;
-    const delAt = deletedIds[item.id];
-    if (delAt && delAt >= (item.updatedAt || '')) continue;
+    if (deletedIds[item.id]) continue;
     map.set(item.id, item);
   }
   for (const item of localItems) {
     if (!item || !item.id) continue;
-    const delAt = deletedIds[item.id];
-    if (delAt && delAt >= (item.updatedAt || '')) continue;
+    if (deletedIds[item.id]) continue;
     const existing = map.get(item.id);
     if (!existing) {
       map.set(item.id, item);
@@ -454,23 +452,23 @@ function mergeRemoteDataIntoState(
 
   const nextTasks =
     isFreshDevice && remoteHasData
-      ? remoteTasks
+      ? remoteTasks.filter((t) => !combinedDeleted[t.id])
       : mergeRecordsById(prev.tasks, remoteTasks, combinedDeleted);
 
   const nextCalendar =
     isFreshDevice && remoteHasData
-      ? remoteCalendar
+      ? remoteCalendar.filter((ev) => !combinedDeleted[ev.id])
       : mergeRecordsById(prev.calendarEvents, remoteCalendar, combinedDeleted);
 
   const nextYearly = ensureAutoRecreatedYearlyProjects(
     isFreshDevice && remoteHasData
-      ? remoteYearly
+      ? remoteYearly.filter((p) => !combinedDeleted[p.id])
       : mergeRecordsById(prev.yearlyProjects, remoteYearly, combinedDeleted)
   );
 
   const nextBrainDump =
     isFreshDevice && remoteHasData
-      ? remoteBrainDump
+      ? remoteBrainDump.filter((b) => !combinedDeleted[b.id])
       : mergeRecordsById(prev.brainDump, remoteBrainDump, combinedDeleted);
 
   const resolvedEmail =
@@ -513,6 +511,7 @@ export function useWorkspaceStore() {
   stateRef.current = state;
 
   const syncInFlightRef = useRef(false);
+  const urgentSyncRef = useRef(false);
   const lastRemoteCheckRef = useRef<number>(0);
   const syncTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const prevOnlineRef = useRef<boolean>(isOnline);
@@ -538,6 +537,15 @@ export function useWorkspaceStore() {
   const pushSnapshotToSheets = useCallback(
     async (snapshot: WorkspaceState, targetUrl: string) => {
       const nowIso = new Date().toISOString();
+      const departmentNameMap: Record<string, string> = {};
+      for (const dept of snapshot.departments) {
+        departmentNameMap[dept.id] = dept.name.trim() || dept.code.trim() || dept.id;
+      }
+      const resolveDeptName = (scopeId: string) =>
+        scopeId === 'shared'
+          ? 'General / Both Depts'
+          : departmentNameMap[scopeId] || scopeId;
+
       const res = await fetch(targetUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -545,9 +553,15 @@ export function useWorkspaceStore() {
           action: 'syncAll',
           data: {
             departments: snapshot.departments,
-            tasks: snapshot.tasks,
+            tasks: snapshot.tasks.map((t) => ({
+              ...t,
+              departmentName: resolveDeptName(t.departmentId),
+            })),
             calendarEvents: snapshot.calendarEvents,
-            yearlyProjects: snapshot.yearlyProjects,
+            yearlyProjects: snapshot.yearlyProjects.map((p) => ({
+              ...p,
+              departmentName: resolveDeptName(p.departmentId),
+            })),
             brainDump: snapshot.brainDump,
             settings: [
               {
@@ -558,6 +572,11 @@ export function useWorkspaceStore() {
               {
                 key: 'deletedIds',
                 value: JSON.stringify(pruneDeletedIds(snapshot.deletedIds)),
+                updatedAt: nowIso,
+              },
+              {
+                key: 'departmentNames',
+                value: JSON.stringify(departmentNameMap),
                 updatedAt: nowIso,
               },
             ],
@@ -603,11 +622,45 @@ export function useWorkspaceStore() {
 
         const remoteData = json.data;
         lastRemoteCheckRef.current = Date.now();
-        setState((prev) =>
-          mergeRemoteDataIntoState(prev, remoteData, {
+        setState((prev) => {
+          const merged = mergeRemoteDataIntoState(prev, remoteData, {
             markEmailLogRefreshed: options?.markEmailLogRefreshed,
-          })
-        );
+          });
+
+          // If the remote Sheet is missing departmentNames in Settings or Departments rows,
+          // mark pending sync once so exact department names are pushed to Google Sheets automatically.
+          const expectedDeptNamesJson = JSON.stringify(
+            Object.fromEntries(
+              merged.departments.map((d) => [d.id, d.name.trim() || d.code.trim() || d.id])
+            )
+          );
+          const remoteDeptNamesRow = Array.isArray(remoteData.settings)
+            ? remoteData.settings.find((r) => r && r.key === 'departmentNames')
+            : undefined;
+          const remoteHasBothDepts =
+            Array.isArray(remoteData.departments) &&
+            remoteData.departments.some(
+              (d) => d && d.id === 'dept-a' && String(d.name || '').trim()
+            ) &&
+            remoteData.departments.some(
+              (d) => d && d.id === 'dept-b' && String(d.name || '').trim()
+            );
+          const needsDeptBackfill =
+            !remoteHasBothDepts ||
+            !remoteDeptNamesRow ||
+            String(remoteDeptNamesRow.value || '') !== expectedDeptNamesJson;
+
+          return needsDeptBackfill
+            ? {
+                ...merged,
+                settings: {
+                  ...merged.settings,
+                  hasPendingSync: true,
+                  pendingSyncCount: (merged.settings.pendingSyncCount ?? 0) + 1,
+                },
+              }
+            : merged;
+        });
         if (!silent) {
           setSyncMessage('Loaded latest records from Google Sheets.');
         }
@@ -645,8 +698,10 @@ export function useWorkspaceStore() {
       if (syncInFlightRef.current) return false;
 
       syncInFlightRef.current = true;
+      urgentSyncRef.current = false;
       setIsSyncing(true);
       try {
+        const startingPendingCount = stateRef.current.settings.pendingSyncCount ?? 0;
         let mergedSnapshot = explicitState ?? stateRef.current;
 
         // Pull first so edits made on your other devices (phone, iPad, laptop) are never overwritten
@@ -657,7 +712,9 @@ export function useWorkspaceStore() {
             data?: RemoteSheetPayload;
           };
           if (pullJson.ok && pullJson.data) {
-            mergedSnapshot = mergeRemoteDataIntoState(mergedSnapshot, pullJson.data);
+            // Re-read latest local state so deletions made during the pull are preserved
+            const latestLocal = explicitState ?? stateRef.current;
+            mergedSnapshot = mergeRemoteDataIntoState(latestLocal, pullJson.data);
           }
         } catch {
           // If pull fails transiently, proceed with pushing local snapshot
@@ -667,14 +724,29 @@ export function useWorkspaceStore() {
         lastRemoteCheckRef.current = Date.now();
 
         const syncedAt = new Date().toISOString();
-        setState({
-          ...mergedSnapshot,
-          settings: {
-            ...mergedSnapshot.settings,
-            lastSyncedAt: syncedAt,
-            hasPendingSync: false,
-            pendingSyncCount: 0,
-          },
+        setState((latest) => {
+          const hadEditsDuringSync =
+            !explicitState && (latest.settings.pendingSyncCount ?? 0) > startingPendingCount;
+          if (hadEditsDuringSync) {
+            // Preserve edits/deletions made while this sync was in flight and let auto-sync push them next
+            return {
+              ...latest,
+              settings: {
+                ...latest.settings,
+                lastSyncedAt: syncedAt,
+                hasPendingSync: true,
+              },
+            };
+          }
+          return {
+            ...mergedSnapshot,
+            settings: {
+              ...mergedSnapshot.settings,
+              lastSyncedAt: syncedAt,
+              hasPendingSync: false,
+              pendingSyncCount: 0,
+            },
+          };
         });
 
         if (!silent) setSyncMessage('All devices synced with Google Sheets.');
@@ -733,13 +805,14 @@ export function useWorkspaceStore() {
     }
   }, [isOnline, gasWebAppUrl, pullFromGoogleSheets, syncToGoogleSheets]);
 
-  // 3. Debounced auto-push ONLY when local edits are pending and online (batched over 6s to minimize requests)
+  // 3. Debounced auto-push when local edits are pending and online (1.2s for deletions, 6s for routine edits)
   useEffect(() => {
     if (!gasWebAppUrl || !isOnline || !state.settings.hasPendingSync) return;
     if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
+    const delayMs = urgentSyncRef.current ? 1200 : 6000;
     syncTimerRef.current = setTimeout(() => {
       void syncToGoogleSheets(undefined, true);
-    }, 6000);
+    }, delayMs);
     return () => {
       if (syncTimerRef.current) clearTimeout(syncTimerRef.current);
     };
@@ -853,11 +926,11 @@ export function useWorkspaceStore() {
         };
       }
 
+      const matchedDept = stateRef.current.departments.find((d) => d.id === task.departmentId);
       const deptName =
         task.departmentId === 'shared'
           ? 'General School / Both Departments'
-          : stateRef.current.departments.find((d) => d.id === task.departmentId)?.name ||
-            task.departmentId;
+          : matchedDept?.name.trim() || matchedDept?.code.trim() || task.departmentId;
       const subject = `[HubSpace] Reminder: ${task.title}`;
       const message = [
         `Department: ${deptName}`,
@@ -984,11 +1057,11 @@ export function useWorkspaceStore() {
         };
       }
 
+      const matchedDept = stateRef.current.departments.find((d) => d.id === project.departmentId);
       const deptName =
         project.departmentId === 'shared'
           ? 'General School / Both Departments'
-          : stateRef.current.departments.find((d) => d.id === project.departmentId)?.name ||
-            project.departmentId;
+          : matchedDept?.name.trim() || matchedDept?.code.trim() || project.departmentId;
       const subject = `[HubSpace] Yearly Task Reminder: ${step.text}`;
       const message = [
         `Yearly Task: ${project.title} (AY ${project.academicYear})`,
@@ -1315,6 +1388,7 @@ export function useWorkspaceStore() {
 
   const deleteTask = (id: string) => {
     const now = new Date().toISOString();
+    urgentSyncRef.current = true;
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.filter((t) => t.id !== id),
@@ -1327,9 +1401,12 @@ export function useWorkspaceStore() {
     setState((prev) => {
       const existingIds = new Set(prev.tasks.map((t) => t.id));
       const fresh = incoming.filter((t) => !existingIds.has(t.id)).map(normalizeTask);
+      const nextDeleted = { ...(prev.deletedIds ?? {}) };
+      for (const item of fresh) delete nextDeleted[item.id];
       return {
         ...prev,
         tasks: [...fresh, ...prev.tasks],
+        deletedIds: nextDeleted,
         settings: markDirty(prev),
       };
     });
@@ -1363,6 +1440,7 @@ export function useWorkspaceStore() {
 
   const deleteCalendarEvent = (id: string) => {
     const now = new Date().toISOString();
+    urgentSyncRef.current = true;
     setState((prev) => ({
       ...prev,
       calendarEvents: prev.calendarEvents.filter((e) => e.id !== id),
@@ -1432,6 +1510,7 @@ export function useWorkspaceStore() {
 
   const deleteYearlyProject = (id: string) => {
     const now = new Date().toISOString();
+    urgentSyncRef.current = true;
     setState((prev) => ({
       ...prev,
       yearlyProjects: prev.yearlyProjects.filter((p) => p.id !== id),
@@ -1467,9 +1546,12 @@ export function useWorkspaceStore() {
         .filter((p) => !existingIds.has(p.id))
         .map(normalizeYearlyProject);
       if (fresh.length === 0) return prev;
+      const nextDeleted = { ...(prev.deletedIds ?? {}) };
+      for (const item of fresh) delete nextDeleted[item.id];
       return {
         ...prev,
         yearlyProjects: ensureAutoRecreatedYearlyProjects([...fresh, ...prev.yearlyProjects]),
+        deletedIds: nextDeleted,
         settings: markDirty(prev),
       };
     });
@@ -1506,6 +1588,7 @@ export function useWorkspaceStore() {
 
   const deleteBrainDumpItem = (id: string) => {
     const now = new Date().toISOString();
+    urgentSyncRef.current = true;
     setState((prev) => ({
       ...prev,
       brainDump: prev.brainDump.filter((b) => b.id !== id),
@@ -1521,9 +1604,12 @@ export function useWorkspaceStore() {
         .filter((b) => !existingIds.has(b.id))
         .map(normalizeBrainDumpItem);
       if (fresh.length === 0) return prev;
+      const nextDeleted = { ...(prev.deletedIds ?? {}) };
+      for (const item of fresh) delete nextDeleted[item.id];
       return {
         ...prev,
         brainDump: [...fresh, ...prev.brainDump],
+        deletedIds: nextDeleted,
         settings: markDirty(prev),
       };
     });
@@ -1599,17 +1685,32 @@ export function useWorkspaceStore() {
   };
 
   const restoreFullBackup = (backup: WorkspaceState) => {
+    const restoredTasks = Array.isArray(backup.tasks) ? backup.tasks.map(normalizeTask) : [];
+    const restoredYearly = Array.isArray(backup.yearlyProjects)
+      ? backup.yearlyProjects.map(normalizeYearlyProject)
+      : [];
+    const restoredEvents = Array.isArray(backup.calendarEvents)
+      ? backup.calendarEvents.map(normalizeCalendarEvent)
+      : [];
+    const restoredDump = Array.isArray(backup.brainDump)
+      ? backup.brainDump.map(normalizeBrainDumpItem)
+      : [];
+    const nextDeleted = pruneDeletedIds(backup.deletedIds);
+    for (const item of [...restoredTasks, ...restoredYearly, ...restoredEvents, ...restoredDump]) {
+      delete nextDeleted[item.id];
+    }
+    urgentSyncRef.current = true;
     setState((prev) => ({
       ...backup,
-      tasks: Array.isArray(backup.tasks) ? backup.tasks.map(normalizeTask) : [],
-      yearlyProjects: Array.isArray(backup.yearlyProjects)
-        ? backup.yearlyProjects.map(normalizeYearlyProject)
-        : [],
+      tasks: restoredTasks,
+      yearlyProjects: restoredYearly,
+      calendarEvents: restoredEvents,
+      brainDump: restoredDump,
       emailHistory: filterRecentEmailHistory(
         Array.isArray(backup.emailHistory) ? backup.emailHistory : [],
         3
       ),
-      deletedIds: pruneDeletedIds(backup.deletedIds),
+      deletedIds: nextDeleted,
       settings: {
         ...backup.settings,
         hasPendingSync: true,
@@ -1651,6 +1752,7 @@ export function useWorkspaceStore() {
       tombstones[id] = now;
     }
 
+    urgentSyncRef.current = true;
     setState((prev) => ({
       ...prev,
       tasks: prev.tasks.filter((t) => !taskSampleSet.has(t.id)),

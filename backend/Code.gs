@@ -24,6 +24,7 @@ var SHEET_SCHEMAS = {
     'isTopPriority',
     'createdAt',
     'updatedAt',
+    'departmentName',
   ],
   CalendarEvents: [
     'id',
@@ -48,6 +49,7 @@ var SHEET_SCHEMAS = {
     'autoRecreateNextYear',
     'checklistJson',
     'updatedAt',
+    'departmentName',
   ],
   BrainDump: [
     'id',
@@ -93,6 +95,18 @@ function ensureSheet_(ss, name, headers) {
   if (sheet.getLastRow() === 0) {
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.setFrozenRows(1);
+    return sheet;
+  }
+  // Ensure newly added schema columns have headers in row 1 without touching existing data
+  var existingCols = sheet.getLastColumn();
+  if (existingCols < headers.length) {
+    var existingHeaders =
+      existingCols > 0 ? sheet.getRange(1, 1, 1, existingCols).getValues()[0] : [];
+    var mergedHeaders = [];
+    for (var i = 0; i < headers.length; i++) {
+      mergedHeaders.push(existingHeaders[i] || headers[i]);
+    }
+    sheet.getRange(1, 1, 1, headers.length).setValues([mergedHeaders]);
   }
   return sheet;
 }
@@ -144,9 +158,11 @@ function readSheetObjects_(ss, name) {
 function writeSheetObjects_(ss, name, items) {
   var headers = SHEET_SCHEMAS[name];
   var sheet = ensureSheet_(ss, name, headers);
+  sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+  sheet.setFrozenRows(1);
   var lastRow = sheet.getLastRow();
   if (lastRow > 1) {
-    sheet.getRange(2, 1, lastRow - 1, headers.length).clearContent();
+    sheet.getRange(2, 1, lastRow - 1, Math.max(sheet.getLastColumn(), headers.length)).clearContent();
   }
   if (!items || !items.length) return;
 
@@ -231,8 +247,37 @@ function doPost(e) {
 
     if (action === 'syncAll') {
       var data = payload.data || {};
-      if (data.departments) writeSheetObjects_(ss, 'Departments', data.departments);
-      if (data.tasks) writeSheetObjects_(ss, 'Tasks', data.tasks);
+      var incomingDeptNames = {};
+      if (Array.isArray(data.departments)) {
+        writeSheetObjects_(ss, 'Departments', data.departments);
+        for (var di = 0; di < data.departments.length; di++) {
+          var dObj = data.departments[di];
+          if (!dObj || !dObj.id) continue;
+          var dId = String(dObj.id).trim();
+          var dName = String(dObj.name || dObj.code || dId).trim();
+          incomingDeptNames[dId] = dName;
+        }
+      }
+      function resolveIncomingDeptName_(scopeId, explicitName) {
+        var cleanExplicit = String(explicitName || '').trim();
+        if (cleanExplicit && cleanExplicit !== 'dept-a' && cleanExplicit !== 'dept-b') {
+          return cleanExplicit;
+        }
+        var key = String(scopeId || '').trim();
+        if (!key || key.toLowerCase() === 'shared') return 'General / Both Depts';
+        return incomingDeptNames[key] || key;
+      }
+      if (data.tasks) {
+        var enrichedTasks = data.tasks.map(function (t) {
+          var copy = {};
+          for (var tk in t) {
+            if (Object.prototype.hasOwnProperty.call(t, tk)) copy[tk] = t[tk];
+          }
+          copy.departmentName = resolveIncomingDeptName_(t.departmentId, t.departmentName);
+          return copy;
+        });
+        writeSheetObjects_(ss, 'Tasks', enrichedTasks);
+      }
       if (data.calendarEvents) writeSheetObjects_(ss, 'CalendarEvents', data.calendarEvents);
       if (data.yearlyProjects) {
         var normalizedProjects = data.yearlyProjects.map(function (p) {
@@ -250,12 +295,30 @@ function doPost(e) {
                 ? p.checklist
                 : JSON.stringify(p.checklist || []),
             updatedAt: p.updatedAt || new Date().toISOString(),
+            departmentName: resolveIncomingDeptName_(p.departmentId, p.departmentName),
           };
         });
         writeSheetObjects_(ss, 'YearlyProjects', normalizedProjects);
       }
       if (data.brainDump) writeSheetObjects_(ss, 'BrainDump', data.brainDump);
-      if (data.settings) writeSheetObjects_(ss, 'Settings', data.settings);
+      if (data.settings) {
+        var settingsToWrite = data.settings.slice();
+        var hasDeptNamesSetting = false;
+        for (var si = 0; si < settingsToWrite.length; si++) {
+          if (settingsToWrite[si] && settingsToWrite[si].key === 'departmentNames') {
+            hasDeptNamesSetting = true;
+            break;
+          }
+        }
+        if (!hasDeptNamesSetting && Object.keys(incomingDeptNames).length > 0) {
+          settingsToWrite.push({
+            key: 'departmentNames',
+            value: JSON.stringify(incomingDeptNames),
+            updatedAt: new Date().toISOString(),
+          });
+        }
+        writeSheetObjects_(ss, 'Settings', settingsToWrite);
+      }
 
       return jsonResponse_({
         ok: true,
@@ -306,6 +369,125 @@ function doPost(e) {
 }
 
 /**
+ * Builds a resilient map of departmentId -> exact Department Name entered in the app,
+ * checking the Departments sheet (header-aware + positional fallback) AND Settings.departmentNames.
+ */
+function buildDepartmentNameMap_(ss, settingsRows) {
+  var map = {};
+
+  function register_(rawId, rawLabel) {
+    var id = String(rawId || '').trim();
+    var label = String(rawLabel || '').trim();
+    if (!id || !label) return;
+    if (label.toLowerCase() === 'dept-a' || label.toLowerCase() === 'dept-b') return;
+    map[id] = label;
+    map[id.toLowerCase()] = label;
+  }
+
+  // 1. Read from Settings.departmentNames JSON (always written on syncAll)
+  if (Array.isArray(settingsRows)) {
+    for (var s = 0; s < settingsRows.length; s++) {
+      if (String(settingsRows[s].key || '').trim() === 'departmentNames' && settingsRows[s].value) {
+        try {
+          var parsed = JSON.parse(String(settingsRows[s].value));
+          if (parsed && typeof parsed === 'object') {
+            for (var pk in parsed) {
+              if (Object.prototype.hasOwnProperty.call(parsed, pk)) {
+                register_(pk, parsed[pk]);
+              }
+            }
+          }
+        } catch (err) {
+          // Ignore malformed JSON
+        }
+      }
+    }
+  }
+
+  // 2. Read from Departments sheet (case-insensitive tab lookup + actual row-1 header matching)
+  var deptSheet = ss.getSheetByName('Departments');
+  if (!deptSheet) {
+    var allSheets = ss.getSheets();
+    for (var sh = 0; sh < allSheets.length; sh++) {
+      if (allSheets[sh].getName().trim().toLowerCase() === 'departments') {
+        deptSheet = allSheets[sh];
+        break;
+      }
+    }
+  }
+
+  if (deptSheet && deptSheet.getLastRow() > 1) {
+    var colCount = Math.max(deptSheet.getLastColumn(), SHEET_SCHEMAS.Departments.length);
+    var headerRow = deptSheet.getRange(1, 1, 1, colCount).getValues()[0];
+    var idIdx = -1;
+    var nameIdx = -1;
+    var codeIdx = -1;
+
+    for (var h = 0; h < headerRow.length; h++) {
+      var hKey = String(headerRow[h] || '').trim().toLowerCase();
+      if (idIdx === -1 && (hKey === 'id' || hKey === 'departmentid' || hKey === 'deptid')) {
+        idIdx = h;
+      } else if (
+        nameIdx === -1 &&
+        (hKey === 'name' || hKey === 'departmentname' || hKey === 'department')
+      ) {
+        nameIdx = h;
+      } else if (codeIdx === -1 && (hKey === 'code' || hKey === 'shortcode')) {
+        codeIdx = h;
+      }
+    }
+
+    if (idIdx === -1) idIdx = 0;
+    if (nameIdx === -1) nameIdx = 1;
+    if (codeIdx === -1) codeIdx = 2;
+
+    var deptValues = deptSheet
+      .getRange(2, 1, deptSheet.getLastRow() - 1, colCount)
+      .getValues();
+    var positionalIds = ['dept-a', 'dept-b'];
+    var nonEmptyRowIdx = 0;
+
+    for (var r = 0; r < deptValues.length; r++) {
+      var row = deptValues[r];
+      var cellId = String(row[idIdx] || '').trim();
+      var cellName = String(row[nameIdx] || '').trim();
+      var cellCode = String(row[codeIdx] || '').trim();
+      if (!cellId && !cellName && !cellCode) continue;
+
+      var resolvedLabel = cellName || cellCode;
+      if (cellId && resolvedLabel) {
+        register_(cellId, resolvedLabel);
+      }
+
+      // Positional fallback in case row 1/2 IDs were manually edited in Google Sheets
+      if (nonEmptyRowIdx < positionalIds.length) {
+        var fallbackId = positionalIds[nonEmptyRowIdx];
+        if (!map[fallbackId]) {
+          register_(fallbackId, resolvedLabel || cellId);
+        }
+      }
+      nonEmptyRowIdx++;
+    }
+  }
+
+  return map;
+}
+
+/**
+ * Helper: finds column index by reading row 1 headers (case-insensitive),
+ * falling back to the default SHEET_SCHEMAS position.
+ */
+function findHeaderIndex_(headerRow, fallbackHeaders, targetKey) {
+  var lowerTarget = String(targetKey || '').toLowerCase();
+  for (var i = 0; i < headerRow.length; i++) {
+    if (String(headerRow[i] || '').trim().toLowerCase() === lowerTarget) {
+      return i;
+    }
+  }
+  return fallbackHeaders.indexOf(targetKey);
+}
+
+/**
  * Installable Time-Driven Trigger:
  * Checks Tasks and dated YearlyProjects checklist steps whose scheduled reminder date
  * (defaulting to 3 days before due date) has been reached, sends a 7:00 AM digest email
@@ -316,7 +498,7 @@ function sendScheduledEmailReminders() {
   var today = new Date();
   today.setHours(0, 0, 0, 0);
 
-  // Read default reminder email from Settings
+  // Read default reminder email & department names from Settings
   var defaultEmail = '';
   var settingsRows = readSheetObjects_(ss, 'Settings');
   for (var s = 0; s < settingsRows.length; s++) {
@@ -326,20 +508,19 @@ function sendScheduledEmailReminders() {
     }
   }
 
-  // Build department lookup map from the Departments sheet (matches exact names entered in the app)
-  var deptNameById = {};
-  var deptRows = readSheetObjects_(ss, 'Departments');
-  for (var d = 0; d < deptRows.length; d++) {
-    var deptId = String(deptRows[d].id || '').trim();
-    if (!deptId) continue;
-    var deptName = String(deptRows[d].name || '').trim();
-    var deptCode = String(deptRows[d].code || '').trim();
-    var resolvedName = deptName || deptCode || deptId;
-    deptNameById[deptId] = resolvedName;
-    deptNameById[deptId.toLowerCase()] = resolvedName;
-  }
+  // Build department lookup map from Departments sheet + Settings.departmentNames
+  var deptNameById = buildDepartmentNameMap_(ss, settingsRows);
 
-  function resolveDeptLabel_(rawDeptId) {
+  function resolveDeptLabel_(rawDeptId, explicitDeptName) {
+    var direct = String(explicitDeptName || '').trim();
+    if (
+      direct &&
+      direct.toLowerCase() !== 'dept-a' &&
+      direct.toLowerCase() !== 'dept-b' &&
+      direct.toLowerCase() !== 'shared'
+    ) {
+      return direct;
+    }
     var key = String(rawDeptId || '').trim();
     if (!key || key.toLowerCase() === 'shared') return 'General / Both Depts';
     return deptNameById[key] || deptNameById[key.toLowerCase()] || key;
@@ -350,19 +531,22 @@ function sendScheduledEmailReminders() {
   var taskHeaders = SHEET_SCHEMAS.Tasks;
   var taskSheet = ensureSheet_(ss, 'Tasks', taskHeaders);
   var taskLastRow = taskSheet.getLastRow();
-  var idxSent = taskHeaders.indexOf('reminderSent');
+  var taskColCount = Math.max(taskSheet.getLastColumn(), taskHeaders.length);
+  var taskHeaderRow = taskSheet.getRange(1, 1, 1, taskColCount).getValues()[0];
+  var idxSent = findHeaderIndex_(taskHeaderRow, taskHeaders, 'reminderSent');
 
   if (taskLastRow > 1) {
-    var data = taskSheet.getRange(2, 1, taskLastRow - 1, taskHeaders.length).getValues();
-    var idxStatus = taskHeaders.indexOf('status');
-    var idxDue = taskHeaders.indexOf('dueDate');
-    var idxTitle = taskHeaders.indexOf('title');
-    var idxDept = taskHeaders.indexOf('departmentId');
-    var idxIntensity = taskHeaders.indexOf('intensity');
-    var idxEnabled = taskHeaders.indexOf('emailReminderEnabled');
-    var idxEmail = taskHeaders.indexOf('reminderEmail');
-    var idxDaysBefore = taskHeaders.indexOf('reminderDaysBefore');
-    var idxReminderDate = taskHeaders.indexOf('reminderDate');
+    var data = taskSheet.getRange(2, 1, taskLastRow - 1, taskColCount).getValues();
+    var idxStatus = findHeaderIndex_(taskHeaderRow, taskHeaders, 'status');
+    var idxDue = findHeaderIndex_(taskHeaderRow, taskHeaders, 'dueDate');
+    var idxTitle = findHeaderIndex_(taskHeaderRow, taskHeaders, 'title');
+    var idxDept = findHeaderIndex_(taskHeaderRow, taskHeaders, 'departmentId');
+    var idxDeptName = findHeaderIndex_(taskHeaderRow, taskHeaders, 'departmentName');
+    var idxIntensity = findHeaderIndex_(taskHeaderRow, taskHeaders, 'intensity');
+    var idxEnabled = findHeaderIndex_(taskHeaderRow, taskHeaders, 'emailReminderEnabled');
+    var idxEmail = findHeaderIndex_(taskHeaderRow, taskHeaders, 'reminderEmail');
+    var idxDaysBefore = findHeaderIndex_(taskHeaderRow, taskHeaders, 'reminderDaysBefore');
+    var idxReminderDate = findHeaderIndex_(taskHeaderRow, taskHeaders, 'reminderDate');
 
     for (var i = 0; i < data.length; i++) {
       var row = data[i];
@@ -396,7 +580,10 @@ function sendScheduledEmailReminders() {
       }
 
       if (today.getTime() >= triggerDate.getTime()) {
-        var deptLabel = resolveDeptLabel_(row[idxDept]);
+        var deptLabel = resolveDeptLabel_(
+          idxDept !== -1 ? row[idxDept] : 'shared',
+          idxDeptName !== -1 ? row[idxDeptName] : ''
+        );
         if (!grouped[recipient]) grouped[recipient] = [];
         grouped[recipient].push(
           '- [' +
@@ -418,14 +605,17 @@ function sendScheduledEmailReminders() {
   var ypHeaders = SHEET_SCHEMAS.YearlyProjects;
   var ypSheet = ensureSheet_(ss, 'YearlyProjects', ypHeaders);
   var ypLastRow = ypSheet.getLastRow();
-  var idxYpDept = ypHeaders.indexOf('departmentId');
-  var idxYpTitle = ypHeaders.indexOf('title');
-  var idxYpYear = ypHeaders.indexOf('academicYear');
-  var idxYpChecklist = ypHeaders.indexOf('checklistJson');
+  var ypColCount = Math.max(ypSheet.getLastColumn(), ypHeaders.length);
+  var ypHeaderRow = ypSheet.getRange(1, 1, 1, ypColCount).getValues()[0];
+  var idxYpDept = findHeaderIndex_(ypHeaderRow, ypHeaders, 'departmentId');
+  var idxYpDeptName = findHeaderIndex_(ypHeaderRow, ypHeaders, 'departmentName');
+  var idxYpTitle = findHeaderIndex_(ypHeaderRow, ypHeaders, 'title');
+  var idxYpYear = findHeaderIndex_(ypHeaderRow, ypHeaders, 'academicYear');
+  var idxYpChecklist = findHeaderIndex_(ypHeaderRow, ypHeaders, 'checklistJson');
   var updatedProjectRows = [];
 
   if (ypLastRow > 1 && defaultEmail && defaultEmail.indexOf('@') !== -1) {
-    var ypData = ypSheet.getRange(2, 1, ypLastRow - 1, ypHeaders.length).getValues();
+    var ypData = ypSheet.getRange(2, 1, ypLastRow - 1, ypColCount).getValues();
     for (var p = 0; p < ypData.length; p++) {
       var ypRow = ypData[p];
       var checklistRaw = ypRow[idxYpChecklist];
@@ -439,7 +629,10 @@ function sendScheduledEmailReminders() {
       if (!Array.isArray(steps) || steps.length === 0) continue;
 
       var projectModified = false;
-      var ypDeptLabel = resolveDeptLabel_(idxYpDept !== -1 ? ypRow[idxYpDept] : 'shared');
+      var ypDeptLabel = resolveDeptLabel_(
+        idxYpDept !== -1 ? ypRow[idxYpDept] : 'shared',
+        idxYpDeptName !== -1 ? ypRow[idxYpDeptName] : ''
+      );
       for (var c = 0; c < steps.length; c++) {
         var step = steps[c];
         if (!step || step.done) continue;

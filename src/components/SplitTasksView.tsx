@@ -86,16 +86,6 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
 
   const today = todayISO();
 
-  const { incompleteCount, completedCount } = useMemo(() => {
-    let inc = 0;
-    let comp = 0;
-    for (const t of tasks) {
-      if (t.status === 'done') comp += 1;
-      else inc += 1;
-    }
-    return { incompleteCount: inc, completedCount: comp };
-  }, [tasks]);
-
   const filteredTasks = useMemo(() => {
     const q = search.trim().toLowerCase();
     return tasks.filter((t) => {
@@ -527,7 +517,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
               }`}
             >
-              Incomplete ({incompleteCount})
+              Incomplete
             </button>
             <button
               type="button"
@@ -538,7 +528,7 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
               }`}
             >
-              Completed ({completedCount})
+              Completed
             </button>
           </div>
 
@@ -588,6 +578,16 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
         </div>
 
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <button
+            type="button"
+            onClick={() =>
+              openModalForScope(mobileScopeTab === 'all' ? 'shared' : mobileScopeTab)
+            }
+            className="col-span-2 sm:col-span-1 inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 dark:bg-teal-600 dark:hover:bg-teal-500 whitespace-nowrap"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>Add Task</span>
+          </button>
           <button
             type="button"
             onClick={handleExportTasksCsv}
