@@ -3,7 +3,7 @@
   "outputDirectory": "dist",
   "headers": [
     {
-      "source": "/(index.html|sw.js|config.js|manifest.webmanifest)",
+      "source": "/(index.html|sw.js|config.js|version.json|manifest.webmanifest)",
       "headers": [
         {
           "key": "Cache-Control",

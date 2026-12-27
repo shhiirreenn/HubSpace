@@ -6,15 +6,16 @@ import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
+  const buildTime = new Date().toISOString();
   return {
     define: {
-      __APP_BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+      __APP_BUILD_TIME__: JSON.stringify(buildTime),
     },
     plugins: [
       react(),
       tailwindcss(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
         includeAssets: [
           'icon.svg',
           'apple-touch-icon.png',
@@ -57,10 +58,8 @@ export default defineConfig(() => {
         },
         workbox: {
           cleanupOutdatedCaches: true,
-          skipWaiting: true,
-          clientsClaim: true,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['assets/aistudio/**'],
+          globIgnores: ['assets/aistudio/**', 'version.json'],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
@@ -97,7 +96,7 @@ export default defineConfig(() => {
           type: 'module',
         },
       }),
-      // Serve root /config.js in dev and copy it into dist/ on build.
+      // Serve root /config.js and /version.json in dev, and emit both into dist/ on build.
       {
         name: 'serve-and-copy-root-config',
         configureServer(server) {
@@ -105,18 +104,31 @@ export default defineConfig(() => {
             const configPath = path.resolve(import.meta.dirname, 'config.js');
             if (fs.existsSync(configPath)) {
               res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+              res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
               res.end(fs.readFileSync(configPath, 'utf-8'));
               return;
             }
             next();
+          });
+          server.middlewares.use('/version.json', (_req, res) => {
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            res.end(JSON.stringify({ buildTime }));
           });
         },
         closeBundle(error?: Error): void {
           if (error) return;
           const distDir = path.resolve(import.meta.dirname, 'dist');
           const rootConfig = path.resolve(import.meta.dirname, 'config.js');
-          if (fs.existsSync(distDir) && fs.existsSync(rootConfig)) {
-            fs.copyFileSync(rootConfig, path.resolve(distDir, 'config.js'));
+          if (fs.existsSync(distDir)) {
+            if (fs.existsSync(rootConfig)) {
+              fs.copyFileSync(rootConfig, path.resolve(distDir, 'config.js'));
+            }
+            fs.writeFileSync(
+              path.resolve(distDir, 'version.json'),
+              JSON.stringify({ buildTime }, null, 2),
+              'utf-8'
+            );
           }
         },
       },

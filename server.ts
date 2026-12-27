@@ -31,8 +31,13 @@ async function createServer(): Promise<void> {
       express.static(distDir, {
         maxAge: '30d',
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith('.html') || filePath.endsWith('sw.js') || filePath.endsWith('config.js')) {
-            res.setHeader('Cache-Control', 'no-cache');
+          if (
+            filePath.endsWith('.html') ||
+            filePath.endsWith('sw.js') ||
+            filePath.endsWith('config.js') ||
+            filePath.endsWith('version.json')
+          ) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           }
         },
       })

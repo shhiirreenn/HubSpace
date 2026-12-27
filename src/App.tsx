@@ -13,7 +13,7 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { BackupView } from './components/BackupView';
 import { BrainDumpView } from './components/BrainDumpView';
 import { CalendarView } from './components/CalendarView';
@@ -22,11 +22,18 @@ import { PomodoroWidget } from './components/PomodoroWidget';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SetupGuideView } from './components/SetupGuideView';
 import { SplitTasksView } from './components/SplitTasksView';
+import { UpdateNotificationModal } from './components/UpdateNotificationModal';
 import { YearlyProjectsView } from './components/YearlyProjectsView';
 import { usePomodoroTimer } from './hooks/usePomodoroTimer';
 import { useTheme } from './hooks/useTheme';
 import { useWorkspaceStore } from './hooks/useWorkspaceStore';
 import type { ActiveTab } from './types';
+import {
+  applyAppUpdate,
+  dismissUpdateNotification,
+  onUpdateAvailable,
+  type PendingUpdateInfo,
+} from './utils/pwaUpdate';
 
 interface NavItem {
   id: ActiveTab;
@@ -47,7 +54,12 @@ const NAV_ITEMS: NavItem[] = [
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
+  const [pendingUpdate, setPendingUpdate] = useState<PendingUpdateInfo | null>(null);
   const { theme, toggleTheme } = useTheme();
+
+  useEffect(() => {
+    return onUpdateAvailable(setPendingUpdate);
+  }, []);
   const {
     state,
     isOnline,
@@ -452,6 +464,15 @@ export default function App() {
           );
         })}
       </nav>
+
+      {/* Once-per-update notification pop-up */}
+      {pendingUpdate && (
+        <UpdateNotificationModal
+          updateInfo={pendingUpdate}
+          onUpdateNow={applyAppUpdate}
+          onDismiss={dismissUpdateNotification}
+        />
+      )}
 
       {/* Non-intrusive Offline Mode Toast (positioned bottom-right on desktop so it never overlaps the sidebar) */}
       {!isOnline && (
