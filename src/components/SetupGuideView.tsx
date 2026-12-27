@@ -17,6 +17,11 @@ import {
 import React, { useEffect, useMemo, useState } from 'react';
 import gasCodeRaw from '../../backend/Code.gs?raw';
 import type { EmailLogEntry, WorkspaceSettings } from '../types';
+import {
+  checkForAppUpdate,
+  forceRefreshAppCache,
+  getAppBuildTime,
+} from '../utils/pwaUpdate';
 import { filterRecentEmailHistory, formatDateTimeDisplay } from '../utils/workspace';
 
 interface SetupGuideViewProps {
@@ -87,6 +92,9 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
   const [savedNotice, setSavedNotice] = useState('');
   const [copiedScript, setCopiedScript] = useState(false);
   const [copiedDeviceLink, setCopiedDeviceLink] = useState(false);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [updateNotice, setUpdateNotice] = useState('');
+  const buildTime = useMemo(() => getAppBuildTime(), []);
 
   // Keep form inputs in sync when remote pulls or device sync links update settings
   useEffect(() => {
@@ -267,6 +275,20 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
 
   const handleResetChecklist = () => {
     onUpdateSettings({ setupChecklist: {} });
+  };
+
+  const handleCheckForUpdate = async () => {
+    setIsCheckingUpdate(true);
+    setUpdateNotice('');
+    const result = await checkForAppUpdate();
+    setIsCheckingUpdate(false);
+    setUpdateNotice(result.message);
+  };
+
+  const handleForceRefresh = async () => {
+    setIsCheckingUpdate(true);
+    setUpdateNotice('Clearing cached app files and reloading latest version...');
+    await forceRefreshAppCache();
   };
 
   return (
@@ -673,6 +695,49 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
             );
           })}
         </ul>
+      </section>
+
+      {/* App Version & PWA Device Update Helper (keeps iPad / iPhone / Laptop on latest build) */}
+      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+              App Version &amp; Device Updates
+            </h2>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              {buildTime
+                ? `Current build: ${formatDateTimeDisplay(buildTime)} · Your saved tasks and settings are preserved when refreshing.`
+                : 'Your saved tasks and settings are preserved when refreshing.'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              disabled={isCheckingUpdate || !isOnline}
+              onClick={() => void handleCheckForUpdate()}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isCheckingUpdate ? 'animate-spin' : ''}`} />
+              <span>{isCheckingUpdate ? 'Checking...' : 'Check for App Update'}</span>
+            </button>
+            <button
+              type="button"
+              disabled={isCheckingUpdate || !isOnline}
+              onClick={() => void handleForceRefresh()}
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-teal-600 dark:hover:bg-teal-500 whitespace-nowrap"
+            >
+              <span>Force Refresh App</span>
+            </button>
+          </div>
+        </div>
+        {updateNotice && (
+          <div
+            role="status"
+            className="mt-3 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-medium text-teal-900 dark:border-teal-900 dark:bg-teal-950/60 dark:text-teal-200"
+          >
+            {updateNotice}
+          </div>
+        )}
       </section>
     </div>
   );

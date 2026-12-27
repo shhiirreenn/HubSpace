@@ -248,8 +248,17 @@ function mergeRecordsById<T extends { id: string; updatedAt?: string }>(
     } else {
       const localTs = String(item.updatedAt || '');
       const remoteTs = String(existing.updatedAt || '');
-      if (localTs >= remoteTs) {
+      if (localTs > remoteTs) {
         map.set(item.id, item);
+      } else if (localTs === remoteTs) {
+        // On equal timestamps, preserve remote reminderSent=true if the daily trigger marked it
+        const localObj = item as unknown as Record<string, unknown>;
+        const remoteObj = existing as unknown as Record<string, unknown>;
+        if (remoteObj.reminderSent === true && localObj.reminderSent === false) {
+          map.set(item.id, { ...item, reminderSent: true });
+        } else {
+          map.set(item.id, item);
+        }
       }
     }
   }

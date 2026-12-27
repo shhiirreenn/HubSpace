@@ -350,7 +350,9 @@ export const SplitTasksView: React.FC<SplitTasksViewProps> = ({
                     <span aria-hidden="true">·</span>
                     <span>
                       {task.reminderSent
-                        ? 'Email sent'
+                        ? task.status === 'done'
+                          ? 'Email sent'
+                          : 'Alert sent · repeats 7am'
                         : alertDateLabel
                         ? `Alert ${alertDateLabel} · 7am`
                         : 'Alert · 7am'}

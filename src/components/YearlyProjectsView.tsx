@@ -880,7 +880,9 @@ export const YearlyProjectsView: React.FC<YearlyProjectsViewProps> = ({
                                     <>
                                       {step.dueDate && <span aria-hidden="true">·</span>}
                                       <span className="text-teal-700 dark:text-teal-400">
-                                        Reminder sent
+                                        {step.done || !step.emailReminderEnabled
+                                          ? 'Reminder sent'
+                                          : 'Alert sent · repeats 7am'}
                                       </span>
                                     </>
                                   )}

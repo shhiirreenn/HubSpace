@@ -563,9 +563,10 @@ function findHeaderIndex_(headerRow, fallbackHeaders, targetKey) {
 
 /**
  * Installable Time-Driven Trigger:
- * Checks Tasks and dated YearlyProjects checklist steps whose scheduled reminder date
- * (defaulting to 3 days before due date) has been reached, sends a 7:00 AM digest email
- * per recipient, and marks reminderSent = true.
+ * Checks incomplete Tasks and incomplete dated YearlyProjects checklist steps whose
+ * scheduled reminder date (defaulting to 3 days before due date) has been reached.
+ * Sends a daily 7:00 AM digest email per recipient and repeats each morning until
+ * the task or step is marked completed, while bumping updatedAt when marking reminderSent.
  */
 function sendScheduledEmailReminders() {
   var lock = LockService.getScriptLock();
@@ -574,6 +575,16 @@ function sendScheduledEmailReminders() {
     var ss = getTargetSpreadsheet_();
     var today = new Date();
     today.setHours(0, 0, 0, 0);
+    var tz = Session.getScriptTimeZone();
+    var nowIso = new Date().toISOString();
+
+    function formatDueStatus_(dueDate) {
+      var formatted = Utilities.formatDate(dueDate, tz, 'dd MMM yyyy');
+      var diffDays = Math.round((dueDate.getTime() - today.getTime()) / (24 * 60 * 60 * 1000));
+      if (diffDays < 0) return 'OVERDUE — Due: ' + formatted;
+      if (diffDays === 0) return 'Due TODAY: ' + formatted;
+      return 'Due: ' + formatted;
+    }
 
     // Read default reminder email & department names from Settings
     var defaultEmail = '';
@@ -611,6 +622,7 @@ function sendScheduledEmailReminders() {
     var taskColCount = Math.max(taskSheet.getLastColumn(), taskHeaders.length);
     var taskHeaderRow = taskSheet.getRange(1, 1, 1, taskColCount).getValues()[0];
     var idxSent = findHeaderIndex_(taskHeaderRow, taskHeaders, 'reminderSent');
+    var idxUpdatedAt = findHeaderIndex_(taskHeaderRow, taskHeaders, 'updatedAt');
 
     if (taskLastRow > 1) {
       var data = taskSheet.getRange(2, 1, taskLastRow - 1, taskColCount).getValues();
@@ -627,9 +639,8 @@ function sendScheduledEmailReminders() {
 
       for (var i = 0; i < data.length; i++) {
         var row = data[i];
-        if (row[idxStatus] === 'done') continue;
+        if (String(row[idxStatus] || '').trim().toLowerCase() === 'done') continue;
         if (String(row[idxEnabled]) !== 'true' && row[idxEnabled] !== true) continue;
-        if (String(row[idxSent]) === 'true' || row[idxSent] === true) continue;
 
         var recipient = String(row[idxEmail] || '').trim() || defaultEmail;
         if (!recipient || recipient.indexOf('@') === -1) continue;
@@ -655,23 +666,27 @@ function sendScheduledEmailReminders() {
             idxDeptName !== -1 ? row[idxDeptName] : ''
           );
           if (!grouped[recipient]) grouped[recipient] = [];
-          grouped[recipient].push(
-            '- [' +
+          grouped[recipient].push({
+            dueMs: dueDate.getTime(),
+            line:
+              '- [' +
               deptLabel +
               ' | ' +
               (row[idxIntensity] || 'medium') +
               '] ' +
               row[idxTitle] +
-              ' (Due: ' +
-              Utilities.formatDate(dueDate, Session.getScriptTimeZone(), 'dd MMM yyyy') +
-              ')'
-          );
-          taskRowIndicesToMark.push(i + 2);
+              ' (' +
+              formatDueStatus_(dueDate) +
+              ')',
+          });
+          if (String(row[idxSent]) !== 'true' && row[idxSent] !== true) {
+            taskRowIndicesToMark.push(i + 2);
+          }
         }
       }
     }
 
-    // Also scan YearlyProjects for dated checklist steps with emailReminderEnabled
+    // Also scan YearlyProjects for incomplete dated checklist steps with emailReminderEnabled
     var ypHeaders = SHEET_SCHEMAS.YearlyProjects;
     var ypSheet = ensureSheet_(ss, 'YearlyProjects', ypHeaders);
     var ypLastRow = ypSheet.getLastRow();
@@ -682,6 +697,7 @@ function sendScheduledEmailReminders() {
     var idxYpTitle = findHeaderIndex_(ypHeaderRow, ypHeaders, 'title');
     var idxYpYear = findHeaderIndex_(ypHeaderRow, ypHeaders, 'academicYear');
     var idxYpChecklist = findHeaderIndex_(ypHeaderRow, ypHeaders, 'checklistJson');
+    var idxYpUpdatedAt = findHeaderIndex_(ypHeaderRow, ypHeaders, 'updatedAt');
     var updatedProjectRows = [];
 
     if (ypLastRow > 1 && defaultEmail && defaultEmail.indexOf('@') !== -1) {
@@ -706,7 +722,7 @@ function sendScheduledEmailReminders() {
         for (var c = 0; c < steps.length; c++) {
           var step = steps[c];
           if (!step || step.done) continue;
-          if (!step.dueDate || !step.emailReminderEnabled || step.reminderSent) continue;
+          if (!step.dueDate || !step.emailReminderEnabled) continue;
 
           var stepDue = parseLocalDate_(step.dueDate);
           if (!stepDue) continue;
@@ -716,8 +732,10 @@ function sendScheduledEmailReminders() {
 
           if (today.getTime() >= stepTrigger.getTime()) {
             if (!grouped[defaultEmail]) grouped[defaultEmail] = [];
-            grouped[defaultEmail].push(
-              '- [' +
+            grouped[defaultEmail].push({
+              dueMs: stepDue.getTime(),
+              line:
+                '- [' +
                 ypDeptLabel +
                 ' | Yearly Task: ' +
                 (ypRow[idxYpTitle] || 'Project') +
@@ -725,12 +743,14 @@ function sendScheduledEmailReminders() {
                 (ypRow[idxYpYear] || '') +
                 ')] ' +
                 step.text +
-                ' (Step Due: ' +
-                Utilities.formatDate(stepDue, Session.getScriptTimeZone(), 'dd MMM yyyy') +
-                ')'
-            );
-            step.reminderSent = true;
-            projectModified = true;
+                ' (Step ' +
+                formatDueStatus_(stepDue) +
+                ')',
+            });
+            if (!step.reminderSent) {
+              step.reminderSent = true;
+              projectModified = true;
+            }
           }
         }
 
@@ -746,11 +766,17 @@ function sendScheduledEmailReminders() {
     var recipients = Object.keys(grouped);
     for (var r = 0; r < recipients.length; r++) {
       var email = recipients[r];
-      var subject = 'HubSpace: Upcoming Reminders (' + grouped[email].length + ')';
+      var entries = grouped[email].slice().sort(function (a, b) {
+        return a.dueMs - b.dueMs;
+      });
+      var lines = entries.map(function (entry) {
+        return entry.line;
+      });
+      var subject = 'HubSpace: Upcoming Reminders (' + lines.length + ')';
       var body =
-        'Hello,\n\nHere are your upcoming / due individual tasks and yearly task steps:\n\n' +
-        grouped[email].join('\n') +
-        '\n\n— HubSpace Workspace';
+        'Hello,\n\nHere are your upcoming / overdue incomplete individual tasks and yearly task steps:\n\n' +
+        lines.join('\n') +
+        '\n\nIncomplete items will continue to remind you daily at 7:00 AM until marked completed.\n\n— HubSpace Workspace';
       MailApp.sendEmail({
         to: email,
         subject: subject,
@@ -762,18 +788,30 @@ function sendScheduledEmailReminders() {
         to: email,
         subject: subject,
         status: 'sent',
-        note: grouped[email].length + ' item(s) in scheduled 7:00 AM digest',
-        sentAt: new Date().toISOString(),
+        note: lines.length + ' item(s) in scheduled 7:00 AM digest',
+        sentAt: nowIso,
       });
     }
 
     for (var k = 0; k < taskRowIndicesToMark.length; k++) {
-      taskSheet.getRange(taskRowIndicesToMark[k], idxSent + 1).setValue(true);
+      if (idxSent !== -1) {
+        taskSheet.getRange(taskRowIndicesToMark[k], idxSent + 1).setValue(true);
+      }
+      if (idxUpdatedAt !== -1) {
+        taskSheet.getRange(taskRowIndicesToMark[k], idxUpdatedAt + 1).setValue(nowIso);
+      }
     }
     for (var u = 0; u < updatedProjectRows.length; u++) {
-      ypSheet
-        .getRange(updatedProjectRows[u].rowIndex, idxYpChecklist + 1)
-        .setValue(updatedProjectRows[u].checklistJson);
+      if (idxYpChecklist !== -1) {
+        ypSheet
+          .getRange(updatedProjectRows[u].rowIndex, idxYpChecklist + 1)
+          .setValue(updatedProjectRows[u].checklistJson);
+      }
+      if (idxYpUpdatedAt !== -1) {
+        ypSheet
+          .getRange(updatedProjectRows[u].rowIndex, idxYpUpdatedAt + 1)
+          .setValue(nowIso);
+      }
     }
   } finally {
     try {
