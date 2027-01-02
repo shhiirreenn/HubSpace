@@ -532,7 +532,7 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
               }`}
             >
               <HelpCircle className="h-3.5 w-3.5" />
-              <span>Rogers Guide</span>
+              <span>Framework Guide</span>
             </button>
             <button
               type="button"
@@ -606,24 +606,115 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
           )}
         </div>
 
-        {/* Collapsible Rogers' Adoption Reference Guide */}
+        {/* Collapsible Combined Framework Guide: Rogers Profiles + Diagnosis Scores & Vroom-Yetton */}
         {showRogersGuide && (
-          <div className="grid grid-cols-1 gap-2 border-t border-slate-100 pt-3 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-800">
-            {ADOPTER_PROFILES.map((a) => (
-              <div
-                key={a.id}
-                className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60"
-              >
-                <span
-                  className={`inline-block rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${a.badgeClass}`}
+          <div className="space-y-4 border-t border-slate-100 pt-3.5 dark:border-slate-800">
+            {/* Part 1: Rogers' Adoption Profiles */}
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h3 className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Rogers&apos; Adoption Profiles
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowRogersGuide(false)}
+                  aria-label="Close framework guide"
+                  className="text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
                 >
-                  {a.label}
-                </span>
-                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                  {a.desc}
-                </p>
+                  <X className="h-3.5 w-3.5" />
+                </button>
               </div>
-            ))}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-5">
+                {ADOPTER_PROFILES.map((a) => (
+                  <div
+                    key={a.id}
+                    className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60"
+                  >
+                    <span
+                      className={`inline-block rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${a.badgeClass}`}
+                    >
+                      {a.label}
+                    </span>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+                      {a.desc}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Part 2: Diagnosis Scores & Vroom-Yetton Quick Reference */}
+            <div className="border-t border-slate-100 pt-3.5 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Diagnosis Scores &amp; Vroom-Yetton Guide
+                </h3>
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
+                  <span className="font-semibold text-teal-700 dark:text-teal-400">
+                    70–100 Strong
+                  </span>
+                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="font-semibold text-amber-700 dark:text-amber-400">
+                    45–69 Moderate
+                  </span>
+                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="font-semibold text-rose-700 dark:text-rose-400">
+                    0–44 Low
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="font-mono text-[11px] font-semibold text-teal-700 dark:text-teal-400">
+                    Vroom · Autonomy &amp; Style Fit
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+                    Combines Autonomy slider, Rogers profile, teaching load (&lt;22h), strengths
+                    (≥3), plus a bonus when your Chosen style matches their readiness.
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="font-mono text-[11px] font-semibold text-teal-700 dark:text-teal-400">
+                    Fit · Task–Strength Match
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+                    Checks if the Delegated Task builds on selected Strengths, names an Emerging
+                    Competency, and includes a specific Rationale.
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="font-mono text-[11px] font-semibold text-teal-700 dark:text-teal-400">
+                    Prog · Progress Principle
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+                    Conditions for momentum: ≥1 Win logged, ≥2 Strengths, Dev Time ≥1h/wk,
+                    teaching ≤20h/wk, and Current Challenge noted.
+                  </p>
+                </div>
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="font-mono text-[11px] font-semibold text-teal-700 dark:text-teal-400">
+                    Res · Resilience Buffer
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+                    Capacity to absorb stretch: Resilience slider, Win logged, healthy committee
+                    load (1–3 roles), and teaching ≤22h/wk.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-2 flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                <div>
+                  <strong className="text-slate-800 dark:text-slate-100">Vroom-Yetton Styles:</strong>{' '}
+                  <span className="font-mono">AI/AII</span> Directive (you decide) ·{' '}
+                  <span className="font-mono">CI/CII</span> Consultative (gather input, you decide) ·{' '}
+                  <span className="font-mono">GII</span> Delegative (hand over ownership).
+                </div>
+                <div className="shrink-0 font-mono text-[10px] text-slate-500 dark:text-slate-400">
+                  Overall = avg of 4 scores · Tap card → View Score Audit
+                </div>
+              </div>
+            </div>
           </div>
         )}
       </div>
