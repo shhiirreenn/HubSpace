@@ -174,38 +174,17 @@ export interface ReflectionPrompt {
 }
 
 export const STAFF_REFLECT_PROMPTS: Record<
-  'connector' | 'sliders' | 'wins' | 'challenge' | 'delegation',
+  'sliders' | 'wins' | 'challenge' | 'delegation',
   ReflectionPrompt
 > = {
-  connector: {
-    title: 'Six Degrees · External Tie',
-    intro:
-      'Yes/No tells you whether a bridge exists. Recording the domain tells you what it is a bridge to — which is what makes it useful when you actually need it.',
-    questions: [
-      [
-        '1. Domain, not name.',
-        'What kind of network is this — another school, cluster body, industry, or community group? A field or role is enough.',
-      ],
-      [
-        '2. Has it been used recently?',
-        'A tie logged two years ago is not the same as one you can call on this term.',
-      ],
-      [
-        '3. Could you find this without asking them?',
-        'If no, that is why it is worth recording now while you know it.',
-      ],
-    ],
-    takeaway:
-      'Turns "Connector: Yes" into a mappable bridge your department can actually draw on.',
-  },
   sliders: {
     title: 'Rogers Profile & Readiness Sliders',
     intro:
-      'An adopter profile label should line up with how much autonomy this person is ready for, how wide their network reach is, and how much pressure they can absorb right now.',
+      'An adopter profile label should line up with how much autonomy this person is ready for and how much pressure they can absorb right now.',
     questions: [
       [
         '1. Does the label match the sliders?',
-        'Do the adopter profile and the three scores pull in the same direction (or e.g. an "Innovator" with low autonomy preference)?',
+        'Do the adopter profile and the two scores pull in the same direction (or e.g. an "Innovator" with low autonomy preference)?',
       ],
       [
         '2. If they disagree, which is more accurate?',
@@ -291,7 +270,6 @@ export interface AuditRow {
 }
 
 export interface StaffScoreResult {
-  net: number;
   vroom: number;
   att: number;
   prog: number;
@@ -302,7 +280,6 @@ export interface StaffScoreResult {
   fitGap: number;
   readiness: number;
   audits: {
-    net: AuditRow[];
     vroom: AuditRow[];
     att: AuditRow[];
     prog: AuditRow[];
@@ -320,21 +297,14 @@ export function getVroomMeta(id: VroomStyle): VroomMeta {
 
 export function hasRogersSliderMismatch(s: StaffMember): boolean {
   const topTier = s.adopterType === 'innovator' || s.adopterType === 'early_adopt';
-  return topTier && (s.autoPref <= 2 || s.netBreadth <= 2);
+  return topTier && s.autoPref <= 2;
 }
 
 /**
- * Exact Section 2 scoring engine ported from HOD Live Model v19,
+ * Section 2 scoring engine (Vroom-Yetton, Preferential Attachment, Progress Principle, Resilience),
  * adapted to recognize multi-entry wins logs (any logged win counts as documented).
  */
 export function scoreStaffMember(s: StaffMember): StaffScoreResult {
-  const adNet: Record<StaffAdopterType, number> = {
-    innovator: 24,
-    early_adopt: 20,
-    early_maj: 10,
-    late_maj: 4,
-    laggard: 0,
-  };
   const adAu: Record<StaffAdopterType, number> = {
     innovator: 22,
     early_adopt: 18,
@@ -354,14 +324,7 @@ export function scoreStaffMember(s: StaffMember): StaffScoreResult {
   const comms = (s.committees?.length ?? 0) + (s.customComms?.length ?? 0);
   const hasWin = (s.wins?.length ?? 0) > 0;
 
-  // 1. Six Degrees (Network)
-  let net = Math.round((s.netBreadth / 5) * 15) + (adNet[s.adopterType] || 0);
-  if (comms >= 2) net += 12;
-  if (s.cluster?.trim()) net += 8;
-  if (s.connector === 'yes') net += 14;
-  net = Math.min(net, 100);
-
-  // 2. Vroom-Yetton Readiness & Fit
+  // 1. Vroom-Yetton Readiness & Fit
   let vroom = Math.round((s.autoPref / 5) * 14) + (adAu[s.adopterType] || 0);
   if (s.teachHrs < 22) vroom += 10;
   if ((s.strengths?.length ?? 0) >= 3) vroom += 8;
@@ -376,7 +339,7 @@ export function scoreStaffMember(s: StaffMember): StaffScoreResult {
   else if (fitGap >= 3) vroom -= 6;
   vroom = Math.min(Math.max(vroom, 0), 100);
 
-  // 3. Preferential Attachment (Task-Strength Fit)
+  // 2. Preferential Attachment (Task-Strength Fit)
   const tw = (s.task || '')
     .toLowerCase()
     .split(/\W+/)
@@ -389,7 +352,7 @@ export function scoreStaffMember(s: StaffMember): StaffScoreResult {
   if (s.rationale?.trim()) att += 12;
   att = Math.min(att, 100);
 
-  // 4. Progress Principle
+  // 3. Progress Principle
   let prog = 0;
   if (hasWin) prog += 28;
   if (s.challenge?.trim()) prog += 10;
@@ -398,19 +361,18 @@ export function scoreStaffMember(s: StaffMember): StaffScoreResult {
   if (s.teachHrs <= 20) prog += 14;
   prog = Math.min(prog, 100);
 
-  // 5. Resilience
+  // 4. Resilience
   let res = s.resilience * 14;
   if (comms >= 1 && comms <= 3) res += 12;
   if (s.teachHrs <= 22) res += 12;
   if (hasWin) res += 16;
   res = Math.min(res, 100);
 
-  const overall = Math.round((net + vroom + att + prog + res) / 5);
+  const overall = Math.round((vroom + att + prog + res) / 4);
   const recommendedVroom: VroomStyle =
     vroom >= 75 ? 'GII' : vroom >= 58 ? 'CII' : vroom >= 40 ? 'CI' : 'AII';
 
   return {
-    net,
     vroom,
     att,
     prog,
@@ -421,33 +383,6 @@ export function scoreStaffMember(s: StaffMember): StaffScoreResult {
     fitGap,
     readiness,
     audits: {
-      net: [
-        {
-          factor: `Network breadth (${s.netBreadth}/5) × 3`,
-          delta: `+${Math.round((s.netBreadth / 5) * 15)}`,
-          met: s.netBreadth >= 3,
-        },
-        {
-          factor: `Adopter network bonus (${adopter.label})`,
-          delta: `+${adNet[s.adopterType] || 0}`,
-          met: (adNet[s.adopterType] || 0) > 8,
-        },
-        {
-          factor: `Committees ≥ 2 (actual: ${comms})`,
-          delta: comms >= 2 ? '+12' : '0',
-          met: comms >= 2,
-        },
-        {
-          factor: 'Cluster project participation',
-          delta: s.cluster?.trim() ? '+8' : '0',
-          met: Boolean(s.cluster?.trim()),
-        },
-        {
-          factor: 'External network connector',
-          delta: s.connector === 'yes' ? '+14' : '0',
-          met: s.connector === 'yes',
-        },
-      ],
       vroom: [
         {
           factor: `Autonomy preference (${s.autoPref}/5) × 2.8`,

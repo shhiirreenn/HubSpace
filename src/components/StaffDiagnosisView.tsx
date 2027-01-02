@@ -130,8 +130,8 @@ export const StaffDiagnosisView: React.FC<StaffDiagnosisViewProps> = ({ staff, s
               Delegation Matrix — {scopeLabel}
             </h3>
             <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              Evaluated across Six Degrees, Vroom-Yetton readiness fit, Preferential Attachment,
-              Progress Principle, and Resilience.
+              Evaluated across Vroom-Yetton readiness fit, Preferential Attachment, Progress
+              Principle, and Resilience.
             </p>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-center dark:border-slate-700 dark:bg-slate-950">
@@ -157,7 +157,7 @@ export const StaffDiagnosisView: React.FC<StaffDiagnosisViewProps> = ({ staff, s
                 <th className="py-2 px-2">Rec.</th>
                 <th className="py-2 px-2">Chosen</th>
                 <th className="py-2 px-2">Overall</th>
-                <th className="py-2 px-2">Net</th>
+                <th className="py-2 px-2">Vroom</th>
                 <th className="py-2 px-2">Fit</th>
                 <th className="py-2 px-2">Prog</th>
                 <th className="py-2 pl-2">Res</th>
@@ -202,7 +202,7 @@ export const StaffDiagnosisView: React.FC<StaffDiagnosisViewProps> = ({ staff, s
                       {score.overall}
                     </td>
                     <td className="py-2.5 px-2">
-                      <MiniBar val={score.net} />
+                      <MiniBar val={score.vroom} />
                     </td>
                     <td className="py-2.5 px-2">
                       <MiniBar val={score.att} />
@@ -292,7 +292,6 @@ export const StaffDiagnosisView: React.FC<StaffDiagnosisViewProps> = ({ staff, s
                   )}
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <ScoreBar label="Six Degrees (Network)" value={score.net} />
                     <ScoreBar label="Vroom-Yetton (Fit)" value={score.vroom} />
                     <ScoreBar label="Preferential Attachment (Task Fit)" value={score.att} />
                     <ScoreBar label="Progress Principle" value={score.prog} />
@@ -348,7 +347,6 @@ export const StaffDiagnosisView: React.FC<StaffDiagnosisViewProps> = ({ staff, s
 
                     {auditOpen && (
                       <div className="mt-3 grid grid-cols-1 gap-3 md:grid-cols-2">
-                        <AuditGroup title="Six Degrees" total={score.net} rows={score.audits.net} />
                         <AuditGroup
                           title="Vroom-Yetton"
                           total={score.vroom}

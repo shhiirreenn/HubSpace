@@ -1063,8 +1063,8 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
                             </div>
                           </div>
 
-                          {/* 3 Compact Readiness Sliders */}
-                          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                          {/* 2 Compact Readiness Sliders */}
+                          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
                             {(
                               [
                                 [
@@ -1073,13 +1073,6 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
                                   'Needs direction',
                                   'Fully autonomous',
                                   member.autoPref,
-                                ],
-                                [
-                                  'netBreadth',
-                                  'Network Breadth',
-                                  'Very narrow',
-                                  'Very wide',
-                                  member.netBreadth,
                                 ],
                                 [
                                   'resilience',
@@ -1120,65 +1113,6 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
                                 </div>
                               </div>
                             ))}
-                          </div>
-
-                          {/* Six Degrees External Connector */}
-                          <div className="mt-3 rounded-lg border border-slate-200/80 bg-slate-50/60 p-3 dark:border-slate-800 dark:bg-slate-950/50">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
-                                  Six Degrees · External Network Connector?
-                                </span>
-                                <ReflectToggle
-                                  prompt={STAFF_REFLECT_PROMPTS.connector}
-                                  isOpen={Boolean(openReflectKeys[`conn-${member.id}`])}
-                                  onToggle={() => toggleReflect(`conn-${member.id}`)}
-                                />
-                              </div>
-                              <div className="flex items-center gap-3 text-xs">
-                                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                                  <input
-                                    type="radio"
-                                    name={`conn-${member.id}`}
-                                    checked={member.connector === 'yes'}
-                                    onChange={() =>
-                                      onUpdateStaff(member.id, { connector: 'yes' })
-                                    }
-                                    className="accent-teal-600"
-                                  />
-                                  <span>Yes</span>
-                                </label>
-                                <label className="inline-flex items-center gap-1.5 cursor-pointer">
-                                  <input
-                                    type="radio"
-                                    name={`conn-${member.id}`}
-                                    checked={member.connector !== 'yes'}
-                                    onChange={() =>
-                                      onUpdateStaff(member.id, { connector: 'no' })
-                                    }
-                                    className="accent-teal-600"
-                                  />
-                                  <span>No</span>
-                                </label>
-                              </div>
-                            </div>
-                            {openReflectKeys[`conn-${member.id}`] && (
-                              <ReflectBox
-                                prompt={STAFF_REFLECT_PROMPTS.connector}
-                                onClose={() => toggleReflect(`conn-${member.id}`)}
-                              />
-                            )}
-                            {member.connector === 'yes' && (
-                              <input
-                                type="text"
-                                value={member.externalTie}
-                                onChange={(e) =>
-                                  onUpdateStaff(member.id, { externalTie: e.target.value })
-                                }
-                                placeholder="External tie domain (e.g. NIE mentor circle, cross-cluster network, community partner...)"
-                                className="mt-2 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                              />
-                            )}
                           </div>
                         </div>
 

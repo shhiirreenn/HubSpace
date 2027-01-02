@@ -35,8 +35,8 @@ export const StaffDepartmentView: React.FC<StaffDepartmentViewProps> = ({
           No staff profiled in {scopeLabel} yet
         </p>
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Add staff members in Profiles &amp; Wins to unlock the Rogers adoption curve, Six Degrees
-          bridge map, and roster-wide wins audit.
+          Add staff members in Profiles &amp; Wins to unlock the Rogers adoption curve and
+          roster-wide wins &amp; workload audit.
         </p>
       </div>
     );
@@ -45,13 +45,7 @@ export const StaffDepartmentView: React.FC<StaffDepartmentViewProps> = ({
   // Lens 1: Rogers' Adoption Curve
   const rogersFlagged = staff.filter(hasRogersSliderMismatch);
 
-  // Lens 2: Six Degrees Bridge Map
-  const bridges = staff.filter((s) => s.connector === 'yes' && s.externalTie.trim().length > 0);
-  const missingTieConnectors = staff.filter(
-    (s) => s.connector === 'yes' && s.externalTie.trim().length === 0
-  );
-
-  // Lens 3: Roster-Wide Wins, Progress & Workload Audit
+  // Lens 2: Roster-Wide Wins, Progress & Workload Audit
   const totalStaff = staff.length;
   const totalWins = staff.reduce((sum, s) => sum + s.wins.length, 0);
   const noWinCount = staff.filter((s) => s.wins.length === 0).length;
@@ -90,8 +84,8 @@ export const StaffDepartmentView: React.FC<StaffDepartmentViewProps> = ({
               </h3>
             </div>
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Every staff member grouped by adopter category, checked against their autonomy and
-              network sliders.
+              Every staff member grouped by adopter category, checked against their autonomy
+              preference slider.
             </p>
           </div>
           <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
@@ -175,136 +169,14 @@ export const StaffDepartmentView: React.FC<StaffDepartmentViewProps> = ({
             <p className="leading-relaxed">
               <strong>Flagged:</strong>{' '}
               {rogersFlagged.map((s) => s.name || 'Unnamed staff').join(', ')} — labelled Innovator
-              or Early Adopter, but Autonomy Preference or Network Breadth reads low (≤ 2/5). Check
-              whether the label or the sliders is the more accurate read right now.
+              or Early Adopter, but Autonomy Preference reads low (≤ 2/5). Check whether the label
+              or the slider is the more accurate read right now.
             </p>
           </div>
         )}
       </section>
 
-      {/* Lens 2: Six Degrees Bridge Map */}
-      <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center gap-2">
-          <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-            Six Degrees
-          </span>
-          <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-            Which external bridges are already in the room?
-          </h3>
-        </div>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          Every logged external network tie mapped at once so you can draw on them without relying
-          on memory.
-        </p>
-
-        {bridges.length === 0 ? (
-          <div className="mt-4 rounded-lg border border-dashed border-slate-200 px-4 py-7 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
-            No external ties logged yet. Mark a staff member as a <strong>Connector</strong> and
-            describe their external tie in Profiles &amp; Wins to map it here.
-          </div>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <svg
-              viewBox="0 0 960 320"
-              className="mx-auto h-auto w-full min-w-[560px] max-w-3xl"
-              role="img"
-              aria-label="Six Degrees external bridge map"
-            >
-              {(() => {
-                const cx = 480;
-                const cy = 160;
-                const radius = bridges.length <= 2 ? 90 : 118;
-                return (
-                  <>
-                    {bridges.map((s, i) => {
-                      const angle = ((2 * Math.PI) / bridges.length) * i - Math.PI / 2;
-                      const nx = cx + radius * Math.cos(angle);
-                      const ny = cy + radius * Math.sin(angle);
-                      const lx = cx + (radius + 64) * Math.cos(angle);
-                      const ly = cy + (radius + 54) * Math.sin(angle);
-                      const shortName = clipText(s.name || 'Unnamed', 14);
-                      const tieLabel = clipText(s.externalTie, 28);
-                      return (
-                        <g
-                          key={s.id}
-                          onClick={() => onSelectStaffToEdit(s.id)}
-                          className="cursor-pointer"
-                        >
-                          <line
-                            x1={cx}
-                            y1={cy}
-                            x2={nx}
-                            y2={ny}
-                            className="stroke-teal-500/40 dark:stroke-teal-400/40"
-                            strokeWidth="2"
-                          />
-                          <circle
-                            cx={nx}
-                            cy={ny}
-                            r="26"
-                            className="fill-teal-50 stroke-teal-600 dark:fill-teal-950 dark:stroke-teal-400"
-                            strokeWidth="1.5"
-                          />
-                          <text
-                            x={nx}
-                            y={ny + 3}
-                            textAnchor="middle"
-                            fontSize="10"
-                            fontWeight="600"
-                            className="fill-teal-800 dark:fill-teal-200"
-                          >
-                            {shortName}
-                          </text>
-                          <text
-                            x={lx}
-                            y={ly}
-                            textAnchor="middle"
-                            fontSize="10"
-                            className="fill-slate-500 dark:fill-slate-400"
-                          >
-                            {tieLabel}
-                          </text>
-                        </g>
-                      );
-                    })}
-                    <circle
-                      cx={cx}
-                      cy={cy}
-                      r="32"
-                      className="fill-slate-900 stroke-slate-700 dark:fill-teal-600 dark:stroke-teal-400"
-                      strokeWidth="1.5"
-                    />
-                    <text
-                      x={cx}
-                      y={cy + 4}
-                      textAnchor="middle"
-                      fontSize="12"
-                      fontWeight="700"
-                      className="fill-white"
-                    >
-                      HOD
-                    </text>
-                  </>
-                );
-              })()}
-            </svg>
-          </div>
-        )}
-
-        {missingTieConnectors.length > 0 && (
-          <div className="mt-4 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-900/70 dark:bg-amber-950/40 dark:text-amber-200">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <p className="leading-relaxed">
-              <strong>Flagged:</strong>{' '}
-              {missingTieConnectors.map((s) => s.name || 'Unnamed staff').join(', ')} — marked as a
-              connector, but the external tie domain has not been entered yet so it cannot appear on
-              the map above.
-            </p>
-          </div>
-        )}
-      </section>
-
-      {/* Lens 3: Roster-Wide Wins, Progress & Beginning-of-Year Workload Audit */}
+      {/* Lens 2: Roster-Wide Wins, Progress & Beginning-of-Year Workload Audit */}
       <section className="rounded-xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
