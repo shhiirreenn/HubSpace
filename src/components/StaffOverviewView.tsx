@@ -643,76 +643,129 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
               </div>
             </div>
 
-            {/* Part 2: Diagnosis Scores & Vroom-Yetton Quick Reference */}
-            <div className="border-t border-slate-100 pt-3.5 dark:border-slate-800">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+            {/* Part 2: Plain-English Diagnosis Scores & Vroom-Yetton Guide */}
+            <div className="space-y-3 border-t border-slate-100 pt-3.5 dark:border-slate-800">
+              <div>
                 <h3 className="font-mono text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Diagnosis Scores &amp; Vroom-Yetton Guide
+                  How to Read the Diagnosis Tab
                 </h3>
-                <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]">
-                  <span className="font-semibold text-teal-700 dark:text-teal-400">
-                    70–100 Strong
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                  The Diagnosis tab checks how well your delegation plan fits each teacher — and
+                  flags where someone may be overloaded, under-supported, or given the wrong level of
+                  autonomy. Every score runs from <strong>0 to 100</strong>:
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2 text-[11px]">
+                  <span className="rounded-md border border-teal-200 bg-teal-50 px-2.5 py-1 text-teal-800 dark:border-teal-800 dark:bg-teal-950/50 dark:text-teal-300">
+                    <strong className="font-mono">70–100</strong> · Strong readiness / good fit
                   </span>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span className="font-semibold text-amber-700 dark:text-amber-400">
-                    45–69 Moderate
+                  <span className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-300">
+                    <strong className="font-mono">45–69</strong> · Moderate (1–2 gaps to watch)
                   </span>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span className="font-semibold text-rose-700 dark:text-rose-400">
-                    0–44 Low
+                  <span className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-rose-800 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300">
+                    <strong className="font-mono">0–44</strong> · Low (adjust support, load, or style first)
                   </span>
                 </div>
               </div>
 
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
-                  <div className="font-mono text-[11px] font-semibold text-teal-700 dark:text-teal-400">
-                    Vroom · Autonomy &amp; Style Fit
+              {/* Rec. vs Chosen (Vroom-Yetton Styles) */}
+              <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs leading-relaxed text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
+                <div className="font-semibold text-slate-900 dark:text-slate-100">
+                  Rec. vs Chosen — Vroom-Yetton Delegation Style
+                </div>
+                <ul className="mt-1.5 space-y-1">
+                  <li>
+                    <strong className="font-mono text-slate-800 dark:text-slate-100">AI / AII (Directive):</strong>{' '}
+                    You decide with clear structure and direction.
+                  </li>
+                  <li>
+                    <strong className="font-mono text-slate-800 dark:text-slate-100">CI / CII (Consultative):</strong>{' '}
+                    You consult them (1-on-1 or as a group), then decide.
+                  </li>
+                  <li>
+                    <strong className="font-mono text-slate-800 dark:text-slate-100">GII (Delegative):</strong>{' '}
+                    You hand over ownership and back their decision.
+                  </li>
+                </ul>
+                <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                  <strong>Rec.</strong> is the style suggested by the teacher&apos;s readiness (
+                  <span className="font-mono">≥75 → GII</span>,{' '}
+                  <span className="font-mono">58–74 → CII</span>,{' '}
+                  <span className="font-mono">40–57 → CI</span>,{' '}
+                  <span className="font-mono">&lt;40 → AII</span>). If{' '}
+                  <strong className="text-amber-700 dark:text-amber-400">Chosen is amber</strong>,
+                  your selected style does not match their recommended readiness level yet.
+                </p>
+              </div>
+
+              {/* 4 Scores in Plain Language */}
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs leading-relaxed dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="font-semibold text-teal-700 dark:text-teal-400">
+                    Vroom — Autonomy Readiness &amp; Style Fit
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                    Combines Autonomy slider, Rogers profile, teaching load (&lt;22h), strengths
-                    (≥3), plus a bonus when your Chosen style matches their readiness.
+                  <p className="mt-1 text-slate-600 dark:text-slate-300">
+                    How ready this teacher is for independence — combining their{' '}
+                    <strong>Autonomy slider</strong>, <strong>Rogers profile</strong>,{' '}
+                    <strong>teaching load (&lt;22h/wk)</strong>, and <strong>≥3 strengths</strong>,
+                    plus a bonus (<span className="font-mono">+14</span>) when your chosen style
+                    matches their readiness (or <span className="font-mono">−6</span> if 3+ steps
+                    off).
                   </p>
                 </div>
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
-                  <div className="font-mono text-[11px] font-semibold text-teal-700 dark:text-teal-400">
-                    Fit · Task–Strength Match
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs leading-relaxed dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="font-semibold text-teal-700 dark:text-teal-400">
+                    Fit — Task-to-Strength Match
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                    Checks if the Delegated Task builds on selected Strengths, names an Emerging
-                    Competency, and includes a specific Rationale.
+                  <p className="mt-1 text-slate-600 dark:text-slate-300">
+                    Checks whether the <strong>Task to Delegate</strong> actually builds on what
+                    they are already good at, rather than random admin work. Scores points for
+                    matching their <strong>Strengths</strong> (
+                    <span className="font-mono">+22</span> per match), naming an{' '}
+                    <strong>Emerging Competency</strong> (<span className="font-mono">+14</span>),
+                    and writing a <strong>Rationale</strong> (<span className="font-mono">+12</span>
+                    ).
                   </p>
                 </div>
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
-                  <div className="font-mono text-[11px] font-semibold text-teal-700 dark:text-teal-400">
-                    Prog · Progress Principle
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs leading-relaxed dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="font-semibold text-teal-700 dark:text-teal-400">
+                    Prog — Motivation &amp; Momentum (Progress Principle)
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                    Conditions for momentum: ≥1 Win logged, ≥2 Strengths, Dev Time ≥1h/wk,
-                    teaching ≤20h/wk, and Current Challenge noted.
+                  <p className="mt-1 text-slate-600 dark:text-slate-300">
+                    Checks if conditions are in place for meaningful progress: at least{' '}
+                    <strong>1 Win logged</strong> (<span className="font-mono">+28</span>),{' '}
+                    <strong>≥2 Strengths</strong> (<span className="font-mono">+22</span>),{' '}
+                    <strong>Dev Time ≥1h/wk</strong> (<span className="font-mono">+14</span>),{' '}
+                    <strong>Teaching ≤20h/wk</strong> (<span className="font-mono">+14</span>), and
+                    noting their <strong>Current Challenge</strong> (
+                    <span className="font-mono">+10</span>).
                   </p>
                 </div>
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 dark:border-slate-800 dark:bg-slate-950/60">
-                  <div className="font-mono text-[11px] font-semibold text-teal-700 dark:text-teal-400">
-                    Res · Resilience Buffer
+
+                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-xs leading-relaxed dark:border-slate-800 dark:bg-slate-950/60">
+                  <div className="font-semibold text-teal-700 dark:text-teal-400">
+                    Res — Resilience &amp; Capacity Buffer
                   </div>
-                  <p className="mt-1 text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                    Capacity to absorb stretch: Resilience slider, Win logged, healthy committee
-                    load (1–3 roles), and teaching ≤22h/wk.
+                  <p className="mt-1 text-slate-600 dark:text-slate-300">
+                    Estimates how much extra stretch they can absorb without burning out: their{' '}
+                    <strong>Resilience slider</strong> (up to <span className="font-mono">+70</span>
+                    ), a <strong>Win logged</strong> (<span className="font-mono">+16</span>),{' '}
+                    <strong>Committees in a healthy range (1–3 roles)</strong> (
+                    <span className="font-mono">+12</span>), and{' '}
+                    <strong>Teaching ≤22h/wk</strong> (<span className="font-mono">+12</span>).
                   </p>
                 </div>
               </div>
 
-              <div className="mt-2 flex flex-col gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] text-slate-600 sm:flex-row sm:items-center sm:justify-between dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
-                <div>
-                  <strong className="text-slate-800 dark:text-slate-100">Vroom-Yetton Styles:</strong>{' '}
-                  <span className="font-mono">AI/AII</span> Directive (you decide) ·{' '}
-                  <span className="font-mono">CI/CII</span> Consultative (gather input, you decide) ·{' '}
-                  <span className="font-mono">GII</span> Delegative (hand over ownership).
-                </div>
-                <div className="shrink-0 font-mono text-[10px] text-slate-500 dark:text-slate-400">
-                  Overall = avg of 4 scores · Tap card → View Score Audit
-                </div>
+              <div className="rounded-lg border border-teal-200/70 bg-teal-50/40 px-3 py-2 text-xs text-slate-700 dark:border-teal-900/60 dark:bg-teal-950/30 dark:text-slate-300">
+                <strong>Overall &amp; Avg Readiness:</strong> <strong>Overall</strong> is the
+                average of the 4 scores (<span className="font-mono">(Vroom + Fit + Prog + Res) ÷ 4</span>
+                ), and <strong>Avg Readiness</strong> is the department average.{' '}
+                <span className="text-teal-700 dark:text-teal-400">
+                  Tip: Tap any teacher card in Diagnosis → <strong>View Score Audit</strong> to see
+                  the exact ✓ / ✗ checklist.
+                </span>
               </div>
             </div>
           </div>
