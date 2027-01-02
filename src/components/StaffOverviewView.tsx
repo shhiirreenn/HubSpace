@@ -758,14 +758,17 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
                 </div>
               </div>
 
-              <div className="rounded-lg border border-teal-200/70 bg-teal-50/40 px-3 py-2 text-xs text-slate-700 dark:border-teal-900/60 dark:bg-teal-950/30 dark:text-slate-300">
-                <strong>Overall &amp; Avg Readiness:</strong> <strong>Overall</strong> is the
-                average of the 4 scores (<span className="font-mono">(Vroom + Fit + Prog + Res) ÷ 4</span>
-                ), and <strong>Avg Readiness</strong> is the department average.{' '}
-                <span className="text-teal-700 dark:text-teal-400">
+              <div className="rounded-lg border border-teal-200/70 bg-teal-50/40 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:border-teal-900/60 dark:bg-teal-950/30 dark:text-slate-300">
+                <p>
+                  <strong>Overall &amp; Avg Readiness:</strong> <strong>Overall</strong> is the
+                  average of the 4 scores (
+                  <span className="font-mono">(Vroom + Fit + Prog + Res) ÷ 4</span>), and{' '}
+                  <strong>Avg Readiness</strong> is the department average.
+                </p>
+                <p className="mt-1 text-teal-700 dark:text-teal-400">
                   Tip: Tap any teacher card in Diagnosis → <strong>View Score Audit</strong> to see
                   the exact ✓ / ✗ checklist.
-                </span>
+                </p>
               </div>
             </div>
           </div>
