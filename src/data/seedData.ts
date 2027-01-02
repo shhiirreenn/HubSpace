@@ -261,6 +261,7 @@ export function createSeedWorkspace(): WorkspaceState {
         updatedAt: nowIso,
       },
     ],
+    staffProfiles: [],
     pomodoro: {
       focusMinutes: 25,
       shortBreakMinutes: 5,

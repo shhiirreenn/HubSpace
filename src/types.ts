@@ -125,12 +125,67 @@ export interface EmailLogEntry {
   sentAt: string;
 }
 
+export type StaffAdopterType =
+  | 'innovator'
+  | 'early_adopt'
+  | 'early_maj'
+  | 'late_maj'
+  | 'laggard';
+
+export type VroomStyle = 'AI' | 'AII' | 'CI' | 'CII' | 'GII';
+
+export type StaffWinCategory =
+  | 'student-impact'
+  | 'pedagogy'
+  | 'team-support'
+  | 'innovation'
+  | 'leadership';
+
+export interface StaffWinEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  text: string;
+  category: StaffWinCategory;
+  acknowledged: boolean;
+}
+
+export interface StaffMember {
+  id: string;
+  departmentId: DepartmentId;
+  name: string;
+  role: string;
+  adopterType: StaffAdopterType;
+  teachHrs: number;
+  devHrs: number;
+  committees: string[];
+  customComms: string[];
+  cluster: string;
+  adhoc: string;
+  strengths: string[];
+  interests: string;
+  emerging: string;
+  wins: StaffWinEntry[];
+  challenge: string;
+  devRes: string;
+  connector: 'yes' | 'no';
+  externalTie: string;
+  resilience: number; // 1..5
+  autoPref: number; // 1..5
+  netBreadth: number; // 1..5
+  task: string;
+  rationale: string;
+  vroomChoice: VroomStyle;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface WorkspaceState {
   departments: [DepartmentConfig, DepartmentConfig];
   tasks: TaskItem[];
   calendarEvents: CalendarEvent[];
   yearlyProjects: YearlyProject[];
   brainDump: BrainDumpItem[];
+  staffProfiles: StaffMember[];
   pomodoro: PomodoroSettings;
   settings: WorkspaceSettings;
   emailOutbox: QueuedEmailReminder[];
@@ -144,6 +199,7 @@ export type ActiveTab =
   | 'calendar'
   | 'yearly'
   | 'braindump'
+  | 'staff'
   | 'backup'
   | 'setup';
 

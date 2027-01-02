@@ -6,7 +6,12 @@ import type {
   DepartmentConfig,
   DepartmentId,
   EmailLogEntry,
+  StaffAdopterType,
+  StaffMember,
+  StaffWinCategory,
+  StaffWinEntry,
   TaskItem,
+  VroomStyle,
   WorkspaceState,
   YearlyChecklistItem,
   YearlyProject,
@@ -86,6 +91,122 @@ function normalizeBrainDumpItem(item: BrainDumpItem): BrainDumpItem {
   return {
     ...item,
     promotedToTask: toBool(item.promotedToTask, false),
+  };
+}
+
+const VALID_ADOPTERS = new Set<StaffAdopterType>([
+  'innovator',
+  'early_adopt',
+  'early_maj',
+  'late_maj',
+  'laggard',
+]);
+
+const VALID_VROOM = new Set<VroomStyle>(['AI', 'AII', 'CI', 'CII', 'GII']);
+
+const VALID_WIN_CATS = new Set<StaffWinCategory>([
+  'student-impact',
+  'pedagogy',
+  'team-support',
+  'innovation',
+  'leadership',
+]);
+
+function parseStringArrayField(raw: unknown): string[] {
+  if (Array.isArray(raw)) {
+    return raw.map((x) => String(x || '').trim()).filter(Boolean);
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map((x) => String(x || '').trim()).filter(Boolean);
+      }
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function parseWinsArrayField(raw: unknown): StaffWinEntry[] {
+  let list: unknown[] = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      list = [];
+    }
+  }
+  return list
+    .filter((w): w is Record<string, unknown> => Boolean(w && typeof w === 'object'))
+    .map((w) => {
+      const text = String(w.text || '').trim();
+      const rawCat = String(w.category || 'student-impact') as StaffWinCategory;
+      return {
+        id: String(w.id || generateId('win')),
+        date: normalizeToISODate(w.date) || todayISO(),
+        text,
+        category: VALID_WIN_CATS.has(rawCat) ? rawCat : 'student-impact',
+        acknowledged: toBool(w.acknowledged, false),
+      };
+    })
+    .filter((w) => w.text.length > 0);
+}
+
+type RawStaffPayload = Partial<StaffMember> & {
+  committeesJson?: string;
+  customCommsJson?: string;
+  strengthsJson?: string;
+  winsJson?: string;
+};
+
+function normalizeStaffMember(raw: RawStaffPayload): StaffMember {
+  const nowIso = new Date().toISOString();
+  const clamp = (val: unknown, fallback: number, min: number, max: number) => {
+    const n = Number(val);
+    if (val === '' || val === undefined || val === null || Number.isNaN(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  };
+  const adopterRaw = String(raw.adopterType || 'early_maj') as StaffAdopterType;
+  const vroomRaw = String(raw.vroomChoice || 'CII').toUpperCase() as VroomStyle;
+  return {
+    id: String(raw.id || generateId('staff')),
+    departmentId: raw.departmentId === 'dept-b' ? 'dept-b' : 'dept-a',
+    name: String(raw.name || ''),
+    role: String(raw.role || ''),
+    adopterType: VALID_ADOPTERS.has(adopterRaw) ? adopterRaw : 'early_maj',
+    teachHrs: clamp(raw.teachHrs, 20, 0, 40),
+    devHrs: clamp(raw.devHrs, 1, 0, 20),
+    committees: parseStringArrayField(
+      raw.committeesJson !== undefined ? raw.committeesJson : raw.committees
+    ),
+    customComms: parseStringArrayField(
+      raw.customCommsJson !== undefined ? raw.customCommsJson : raw.customComms
+    ),
+    cluster: String(raw.cluster || ''),
+    adhoc: String(raw.adhoc || ''),
+    strengths: parseStringArrayField(
+      raw.strengthsJson !== undefined ? raw.strengthsJson : raw.strengths
+    ),
+    interests: String(raw.interests || ''),
+    emerging: String(raw.emerging || ''),
+    wins: parseWinsArrayField(raw.winsJson !== undefined ? raw.winsJson : raw.wins),
+    challenge: String(raw.challenge || ''),
+    devRes: String(raw.devRes || ''),
+    connector: String(raw.connector || '').toLowerCase() === 'yes' ? 'yes' : 'no',
+    externalTie: String(raw.externalTie || ''),
+    resilience: clamp(raw.resilience, 3, 1, 5),
+    autoPref: clamp(raw.autoPref, 3, 1, 5),
+    netBreadth: clamp(raw.netBreadth, 3, 1, 5),
+    task: String(raw.task || ''),
+    rationale: String(raw.rationale || ''),
+    vroomChoice: VALID_VROOM.has(vroomRaw) ? vroomRaw : 'CII',
+    createdAt: String(raw.createdAt || nowIso),
+    updatedAt: String(raw.updatedAt || nowIso),
   };
 }
 
@@ -302,6 +423,7 @@ interface RemoteSheetPayload {
   calendarEvents?: CalendarEvent[];
   yearlyProjects?: Array<YearlyProject & { checklistJson?: string }>;
   brainDump?: BrainDumpItem[];
+  staffProfiles?: RawStaffPayload[];
   settings?: Array<{ key: string; value: string; updatedAt?: string }>;
   emailHistory?: EmailLogEntry[];
 }
@@ -355,6 +477,9 @@ function loadInitialWorkspace(): WorkspaceState {
       brainDump: Array.isArray(parsed.brainDump)
         ? parsed.brainDump.map(normalizeBrainDumpItem)
         : seed.brainDump,
+      staffProfiles: Array.isArray(parsed.staffProfiles)
+        ? parsed.staffProfiles.map(normalizeStaffMember)
+        : seed.staffProfiles,
       pomodoro: parsed.pomodoro ? { ...seed.pomodoro, ...parsed.pomodoro } : seed.pomodoro,
       settings: hashSyncUrl
         ? {
@@ -413,6 +538,9 @@ function mergeRemoteDataIntoState(
   const remoteBrainDump = Array.isArray(d.brainDump)
     ? d.brainDump.map(normalizeBrainDumpItem)
     : [];
+  const remoteStaff = Array.isArray(d.staffProfiles)
+    ? d.staffProfiles.map(normalizeStaffMember)
+    : [];
 
   // Extract settings from Sheet Settings tab (defaultReminderEmail & deletedIds)
   let remoteEmail = '';
@@ -469,6 +597,7 @@ function mergeRemoteDataIntoState(
     remoteTasks.length > 0 ||
     remoteYearly.length > 0 ||
     remoteBrainDump.length > 0 ||
+    remoteStaff.length > 0 ||
     (Array.isArray(d.departments) && d.departments.length === 2);
   const isFreshDevice = !prev.settings.lastSyncedAt && !prev.settings.hasPendingSync;
 
@@ -508,6 +637,11 @@ function mergeRemoteDataIntoState(
       ? remoteBrainDump.filter((b) => !isDeletedByTombstone(b, combinedDeleted))
       : mergeRecordsById(prev.brainDump, remoteBrainDump, combinedDeleted);
 
+  const nextStaff =
+    isFreshDevice && remoteHasData
+      ? remoteStaff.filter((s) => !isDeletedByTombstone(s, combinedDeleted))
+      : mergeRecordsById(prev.staffProfiles ?? [], remoteStaff, combinedDeleted);
+
   const localEmailUpdatedAt = String(prev.settings.defaultReminderEmailUpdatedAt || '');
   const shouldUseRemoteEmail =
     hasRemoteEmailRow &&
@@ -529,6 +663,7 @@ function mergeRemoteDataIntoState(
     calendarEvents: nextCalendar,
     yearlyProjects: nextYearly,
     brainDump: nextBrainDump,
+    staffProfiles: nextStaff,
     emailHistory: mergedHistory,
     deletedIds: combinedDeleted,
     settings: {
@@ -626,6 +761,10 @@ export function useWorkspaceStore() {
               departmentName: resolveDeptName(p.departmentId),
             })),
             brainDump: snapshot.brainDump,
+            staffProfiles: (snapshot.staffProfiles ?? []).map((s) => ({
+              ...s,
+              departmentName: resolveDeptName(s.departmentId),
+            })),
             settings: [
               {
                 key: 'defaultReminderEmail',
@@ -1739,6 +1878,72 @@ export function useWorkspaceStore() {
     });
   };
 
+  const addStaffMember = (
+    input: Omit<StaffMember, 'id' | 'createdAt' | 'updatedAt'>
+  ) => {
+    const now = new Date().toISOString();
+    const member = normalizeStaffMember({
+      ...input,
+      id: generateId('staff'),
+      createdAt: now,
+      updatedAt: now,
+    });
+    setState((prev) => ({
+      ...prev,
+      staffProfiles: [...(prev.staffProfiles ?? []), member],
+      settings: markDirty(prev),
+    }));
+    return member;
+  };
+
+  const updateStaffMember = (id: string, patch: Partial<StaffMember>) => {
+    setState((prev) => ({
+      ...prev,
+      staffProfiles: (prev.staffProfiles ?? []).map((s) =>
+        s.id === id
+          ? normalizeStaffMember({ ...s, ...patch, updatedAt: new Date().toISOString() })
+          : s
+      ),
+      settings: markDirty(prev),
+    }));
+  };
+
+  const deleteStaffMember = (id: string) => {
+    urgentSyncRef.current = true;
+    setState((prev) => {
+      const target = (prev.staffProfiles ?? []).find((s) => s.id === id);
+      const delTs = newerTimestampIso(target?.updatedAt);
+      return {
+        ...prev,
+        staffProfiles: (prev.staffProfiles ?? []).filter((s) => s.id !== id),
+        deletedIds: { ...(prev.deletedIds ?? {}), [id]: delTs },
+        settings: markDirty(prev),
+      };
+    });
+  };
+
+  const mergeStaffProfiles = (incoming: StaffMember[]) => {
+    setState((prev) => {
+      const current = prev.staffProfiles ?? [];
+      const existingIds = new Set(current.map((s) => s.id));
+      const nextDeleted = { ...(prev.deletedIds ?? {}) };
+      const fresh = incoming
+        .filter((s) => !existingIds.has(s.id))
+        .map((s) => {
+          const prevDel = nextDeleted[s.id];
+          delete nextDeleted[s.id];
+          return normalizeStaffMember({ ...s, updatedAt: newerTimestampIso(prevDel || s.updatedAt) });
+        });
+      if (fresh.length === 0) return prev;
+      return {
+        ...prev,
+        staffProfiles: [...current, ...fresh],
+        deletedIds: nextDeleted,
+        settings: markDirty(prev),
+      };
+    });
+  };
+
   const updatePomodoroSettings = (patch: Partial<WorkspaceState['pomodoro']>) => {
     const today = todayISO();
     setState((prev) => {
@@ -1866,6 +2071,17 @@ export function useWorkspaceStore() {
           updatedAt: newerTimestampIso(prevDel || b.updatedAt),
         });
       });
+      const restoredStaff = (Array.isArray(backup.staffProfiles)
+        ? backup.staffProfiles
+        : []
+      ).map((s) => {
+        const prevDel = nextDeleted[s.id];
+        delete nextDeleted[s.id];
+        return normalizeStaffMember({
+          ...s,
+          updatedAt: newerTimestampIso(prevDel || s.updatedAt),
+        });
+      });
 
       // Tombstone items that existed locally right before restore but aren't in the backup
       const restoredIdSet = new Set([
@@ -1873,12 +2089,14 @@ export function useWorkspaceStore() {
         ...restoredYearly.map((i) => i.id),
         ...restoredEvents.map((i) => i.id),
         ...restoredDump.map((i) => i.id),
+        ...restoredStaff.map((i) => i.id),
       ]);
       for (const existing of [
         ...prev.tasks,
         ...prev.yearlyProjects,
         ...prev.calendarEvents,
         ...prev.brainDump,
+        ...(prev.staffProfiles ?? []),
       ]) {
         if (!restoredIdSet.has(existing.id)) {
           nextDeleted[existing.id] = newerTimestampIso(existing.updatedAt);
@@ -1891,6 +2109,7 @@ export function useWorkspaceStore() {
         yearlyProjects: restoredYearly,
         calendarEvents: restoredEvents,
         brainDump: restoredDump,
+        staffProfiles: restoredStaff,
         emailHistory: filterRecentEmailHistory(
           Array.isArray(backup.emailHistory) ? backup.emailHistory : [],
           3
@@ -2005,6 +2224,10 @@ export function useWorkspaceStore() {
     updateBrainDumpItem,
     deleteBrainDumpItem,
     mergeBrainDumpItems,
+    addStaffMember,
+    updateStaffMember,
+    deleteStaffMember,
+    mergeStaffProfiles,
     updatePomodoroSettings,
     incrementPomodoroSession,
     updateSettings,

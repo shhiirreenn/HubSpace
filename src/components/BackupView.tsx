@@ -1,7 +1,18 @@
 import { Download, Trash2, Upload } from 'lucide-react';
 import React, { useMemo, useRef, useState } from 'react';
 import { SAMPLE_DATA_IDS } from '../data/seedData';
-import type { BrainDumpItem, TaskItem, WorkspaceState, YearlyProject } from '../types';
+import type {
+  BrainDumpItem,
+  StaffMember,
+  TaskItem,
+  WorkspaceState,
+  YearlyProject,
+} from '../types';
+import {
+  csvToStaffProfiles,
+  staffProfilesToCsv,
+  staffWinsToCsv,
+} from '../utils/staffFramework';
 import {
   brainDumpToCsv,
   csvToBrainDump,
@@ -18,6 +29,7 @@ interface BackupViewProps {
   onMergeTasks: (incoming: TaskItem[]) => void;
   onMergeYearlyProjects: (incoming: YearlyProject[]) => void;
   onMergeBrainDump: (incoming: BrainDumpItem[]) => void;
+  onMergeStaffProfiles: (incoming: StaffMember[]) => void;
   onRestoreWorkspace: (backup: WorkspaceState) => void;
   onClearSampleData: () => {
     tasks: number;
@@ -32,6 +44,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
   onMergeTasks,
   onMergeYearlyProjects,
   onMergeBrainDump,
+  onMergeStaffProfiles,
   onRestoreWorkspace,
   onClearSampleData,
 }) => {
@@ -41,6 +54,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
   const tasksCsvInputRef = useRef<HTMLInputElement | null>(null);
   const yearlyCsvInputRef = useRef<HTMLInputElement | null>(null);
   const brainDumpCsvInputRef = useRef<HTMLInputElement | null>(null);
+  const staffCsvInputRef = useRef<HTMLInputElement | null>(null);
 
   const showNotice = (msg: string) => {
     setFeedback(msg);
@@ -51,6 +65,8 @@ export const BackupView: React.FC<BackupViewProps> = ({
     (sum, p) => sum + (p.checklist?.length ?? 0),
     0
   );
+  const staffList = workspaceState.staffProfiles ?? [];
+  const totalStaffWins = staffList.reduce((sum, s) => sum + (s.wins?.length ?? 0), 0);
 
   const sampleCounts = useMemo(() => {
     const taskSet = new Set<string>(SAMPLE_DATA_IDS.tasks);
@@ -85,6 +101,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
       yearlyProjects: workspaceState.yearlyProjects ?? [],
       tasks: workspaceState.tasks ?? [],
       brainDump: workspaceState.brainDump ?? [],
+      staffProfiles: staffList,
     };
     triggerFileDownload(
       `hubspace-workspace-backup-${todayISO()}.json`,
@@ -92,7 +109,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
       'application/json'
     );
     showNotice(
-      `Exported full workspace backup (${snapshot.tasks.length} individual tasks, ${snapshot.yearlyProjects.length} yearly tasks, ${snapshot.brainDump.length} brain dump notes).`
+      `Exported full workspace backup (${snapshot.tasks.length} individual tasks, ${snapshot.yearlyProjects.length} yearly tasks, ${snapshot.brainDump.length} brain dump notes, ${snapshot.staffProfiles.length} staff profiles).`
     );
   };
 
@@ -201,6 +218,41 @@ export const BackupView: React.FC<BackupViewProps> = ({
     e.target.value = '';
   };
 
+  const handleExportStaffCsv = () => {
+    triggerFileDownload(
+      `hubspace-staff-profiles-${todayISO()}.csv`,
+      staffProfilesToCsv(staffList),
+      'text/csv;charset=utf-8'
+    );
+    showNotice(`Exported ${staffList.length} staff profile(s) to CSV.`);
+  };
+
+  const handleExportStaffWinsCsv = () => {
+    triggerFileDownload(
+      `hubspace-staff-wins-impact-${todayISO()}.csv`,
+      staffWinsToCsv(staffList, workspaceState.departments),
+      'text/csv;charset=utf-8'
+    );
+    showNotice(`Exported ${totalStaffWins} staff win/impact record(s) to CSV.`);
+  };
+
+  const handleImportStaffCsv = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const parsed = csvToStaffProfiles(String(reader.result || ''));
+      if (parsed.length === 0) {
+        showNotice('No valid staff profile rows found in CSV.');
+      } else {
+        onMergeStaffProfiles(parsed);
+        showNotice(`Imported ${parsed.length} staff profile(s) from CSV.`);
+      }
+    };
+    reader.readAsText(file);
+    e.target.value = '';
+  };
+
   return (
     <div className="space-y-6">
       {feedback && (
@@ -218,7 +270,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
           Full Workspace Backup &amp; Restore (JSON)
         </h2>
 
-        <div className="mt-4 grid grid-cols-3 gap-4 border-y border-slate-100 py-3 dark:border-slate-800">
+        <div className="mt-4 grid grid-cols-2 gap-4 border-y border-slate-100 py-3 sm:grid-cols-4 dark:border-slate-800">
           <div>
             <div className="text-[11px] text-slate-500 dark:text-slate-400">Individual Tasks</div>
             <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">
@@ -238,6 +290,15 @@ export const BackupView: React.FC<BackupViewProps> = ({
             <div className="text-[11px] text-slate-500 dark:text-slate-400">Brain Dump Notes</div>
             <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">
               {workspaceState.brainDump.length}
+            </div>
+          </div>
+          <div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">Staff Profiles</div>
+            <div className="mt-0.5 font-mono text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+              {staffList.length}
+              <span className="ml-1.5 text-xs font-normal text-slate-400 dark:text-slate-500">
+                ({totalStaffWins} {totalStaffWins === 1 ? 'win' : 'wins'})
+              </span>
             </div>
           </div>
         </div>
@@ -327,7 +388,7 @@ export const BackupView: React.FC<BackupViewProps> = ({
           </div>
 
           {/* Brain Dump CSV */}
-          <div className="flex flex-col gap-2 py-3 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
               Brain Dump
             </div>
@@ -343,6 +404,39 @@ export const BackupView: React.FC<BackupViewProps> = ({
               <button
                 type="button"
                 onClick={() => brainDumpCsvInputRef.current?.click()}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <Upload className="h-3.5 w-3.5" />
+                <span>Import CSV</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Staff Overview & Wins CSV */}
+          <div className="flex flex-col gap-2 py-3 last:pb-0 sm:flex-row sm:items-center sm:justify-between">
+            <div className="text-sm font-medium text-slate-900 dark:text-slate-100">
+              Staff Overview &amp; Wins Log
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleExportStaffWinsCsv}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export Wins CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportStaffCsv}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
+              >
+                <Download className="h-3.5 w-3.5" />
+                <span>Export Profiles CSV</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => staffCsvInputRef.current?.click()}
                 className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 whitespace-nowrap"
               >
                 <Upload className="h-3.5 w-3.5" />
@@ -371,6 +465,13 @@ export const BackupView: React.FC<BackupViewProps> = ({
           type="file"
           accept=".csv,text/csv"
           onChange={handleImportBrainDumpCsv}
+          className="hidden"
+        />
+        <input
+          ref={staffCsvInputRef}
+          type="file"
+          accept=".csv,text/csv"
+          onChange={handleImportStaffCsv}
           className="hidden"
         />
       </section>

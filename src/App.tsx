@@ -9,11 +9,13 @@ import {
   Lightbulb,
   Moon,
   RefreshCw,
+  Settings,
   Sun,
+  Users,
   Wifi,
   WifiOff,
 } from 'lucide-react';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BackupView } from './components/BackupView';
 import { BrainDumpView } from './components/BrainDumpView';
 import { CalendarView } from './components/CalendarView';
@@ -22,6 +24,7 @@ import { PomodoroWidget } from './components/PomodoroWidget';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { SetupGuideView } from './components/SetupGuideView';
 import { SplitTasksView } from './components/SplitTasksView';
+import { StaffOverviewView } from './components/StaffOverviewView';
 import { UpdateNotificationModal } from './components/UpdateNotificationModal';
 import { YearlyProjectsView } from './components/YearlyProjectsView';
 import { usePomodoroTimer } from './hooks/usePomodoroTimer';
@@ -48,18 +51,41 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'yearly', label: 'Yearly Tasks', mobileLabel: 'Yearly', icon: CheckSquare },
   { id: 'calendar', label: 'Tasks Calendar', mobileLabel: 'Calendar', icon: CalendarDays },
   { id: 'braindump', label: 'Brain Dump', mobileLabel: 'Dump', icon: Lightbulb },
+  { id: 'staff', label: 'Staff Overview', mobileLabel: 'Staff', icon: Users },
   { id: 'backup', label: 'Backup & Export', mobileLabel: 'Backup', icon: DatabaseBackup },
   { id: 'setup', label: 'Setup Guide', mobileLabel: 'Setup', icon: BookOpen },
+];
+
+const MOBILE_BOTTOM_NAV_IDS: ActiveTab[] = [
+  'dashboard',
+  'tasks',
+  'yearly',
+  'calendar',
+  'braindump',
+  'staff',
 ];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard');
   const [pendingUpdate, setPendingUpdate] = useState<PendingUpdateInfo | null>(null);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const mobileToolsRef = useRef<HTMLDivElement | null>(null);
   const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
     return onUpdateAvailable(setPendingUpdate);
   }, []);
+
+  useEffect(() => {
+    if (!mobileToolsOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (mobileToolsRef.current && !mobileToolsRef.current.contains(e.target as Node)) {
+        setMobileToolsOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [mobileToolsOpen]);
   const {
     state,
     isOnline,
@@ -93,6 +119,10 @@ export default function App() {
     updateBrainDumpItem,
     deleteBrainDumpItem,
     mergeBrainDumpItems,
+    addStaffMember,
+    updateStaffMember,
+    deleteStaffMember,
+    mergeStaffProfiles,
     updatePomodoroSettings,
     incrementPomodoroSession,
     updateSettings,
@@ -197,7 +227,7 @@ export default function App() {
         {/* Main Viewport */}
         <div className="flex min-w-0 flex-1 flex-col pb-16 lg:pb-0">
           {/* Top Header Bar (single row, compact on mobile <= 52px) */}
-          <header className="sticky top-0 z-30 flex h-13 items-center justify-between gap-4 border-b border-slate-200 bg-white/95 px-4 backdrop-blur-md sm:h-15 sm:px-6 dark:border-slate-800 dark:bg-slate-900/95">
+          <header className="sticky top-0 z-30 flex h-13 items-center justify-between gap-2 border-b border-slate-200 bg-white/95 px-3 backdrop-blur-md sm:h-15 sm:gap-4 sm:px-6 dark:border-slate-800 dark:bg-slate-900/95">
             {/* Zone 1: Brand / Active View Title */}
             <div className="flex min-w-0 items-center gap-3">
               <span className="font-display text-sm font-bold tracking-tight text-slate-900 lg:hidden dark:text-slate-100 whitespace-nowrap shrink-0">
@@ -208,8 +238,8 @@ export default function App() {
               </span>
             </div>
 
-            {/* Zone 2: Compact Pomodoro quick timer (synced with Dashboard Focus Timer) */}
-            <div className="flex items-center">
+            {/* Zone 2: Compact Pomodoro quick timer (always on sm+, shown on mobile when actively running) */}
+            <div className={`${pomodoroTimer.running ? 'flex' : 'hidden sm:flex'} items-center`}>
               <PomodoroWidget
                 compact
                 pomodoro={state.pomodoro}
@@ -220,8 +250,8 @@ export default function App() {
               />
             </div>
 
-            {/* Zone 3: Mobile Offline & Sync icons + Install App + Light/Dark toggle */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Zone 3: Mobile Offline & Sync icons + Install App + Mobile Backup/Setup Menu + Light/Dark toggle */}
+            <div className="flex items-center gap-1 sm:gap-2 shrink-0">
               {/* Mobile-only Multi-Device Sync Status / Trigger (icon-only) */}
               <button
                 type="button"
@@ -307,6 +337,58 @@ export default function App() {
               </button>
 
               <PWAInstallButton />
+
+              {/* Mobile-only Backup & Setup Menu */}
+              <div ref={mobileToolsRef} className="relative lg:hidden">
+                <button
+                  type="button"
+                  onClick={() => setMobileToolsOpen((o) => !o)}
+                  aria-expanded={mobileToolsOpen}
+                  aria-label="Backup and Setup menu"
+                  title="Backup & Setup"
+                  className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors ${
+                    activeTab === 'backup' || activeTab === 'setup'
+                      ? 'border-teal-500 bg-teal-50 text-teal-700 dark:border-teal-600 dark:bg-teal-950/60 dark:text-teal-300'
+                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <Settings className="h-4 w-4" />
+                </button>
+                {mobileToolsOpen && (
+                  <div className="absolute right-0 top-full z-50 mt-1.5 w-48 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg dark:border-slate-700 dark:bg-slate-900">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('backup');
+                        setMobileToolsOpen(false);
+                      }}
+                      className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
+                        activeTab === 'backup'
+                          ? 'bg-slate-900 text-white dark:bg-teal-600'
+                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <DatabaseBackup className="h-4 w-4 shrink-0" />
+                      <span>Backup &amp; Export</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveTab('setup');
+                        setMobileToolsOpen(false);
+                      }}
+                      className={`mt-0.5 flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-xs font-medium transition-colors ${
+                        activeTab === 'setup'
+                          ? 'bg-slate-900 text-white dark:bg-teal-600'
+                          : 'text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      <BookOpen className="h-4 w-4 shrink-0" />
+                      <span>Setup Guide</span>
+                    </button>
+                  </div>
+                )}
+              </div>
 
               <button
                 type="button"
@@ -403,12 +485,25 @@ export default function App() {
               />
             )}
 
+            {activeTab === 'staff' && (
+              <StaffOverviewView
+                departments={state.departments}
+                staffProfiles={state.staffProfiles ?? []}
+                defaultReminderEmail={state.settings.defaultReminderEmail}
+                onAddStaff={addStaffMember}
+                onUpdateStaff={updateStaffMember}
+                onDeleteStaff={deleteStaffMember}
+                onPromoteToTask={addTask}
+              />
+            )}
+
             {activeTab === 'backup' && (
               <BackupView
                 workspaceState={state}
                 onMergeTasks={mergeTasks}
                 onMergeYearlyProjects={mergeYearlyProjects}
                 onMergeBrainDump={mergeBrainDumpItems}
+                onMergeStaffProfiles={mergeStaffProfiles}
                 onRestoreWorkspace={restoreFullBackup}
                 onClearSampleData={clearSampleData}
               />
@@ -439,12 +534,12 @@ export default function App() {
         </div>
       </div>
 
-      {/* Mobile Bottom Tab Navigation (<= 15% aggregate sticky height with top bar) */}
+      {/* Mobile Bottom Tab Navigation (6 primary tabs; Backup & Setup live in top-bar menu) */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed bottom-0 left-0 right-0 z-40 grid h-14 grid-cols-7 border-t border-slate-200 bg-white/95 backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
+        className="fixed bottom-0 left-0 right-0 z-40 grid h-14 grid-cols-6 border-t border-slate-200 bg-white/95 backdrop-blur-md lg:hidden dark:border-slate-800 dark:bg-slate-900/95"
       >
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter((item) => MOBILE_BOTTOM_NAV_IDS.includes(item.id)).map((item) => {
           const Icon = item.icon;
           const active = activeTab === item.id;
           return (
@@ -459,7 +554,7 @@ export default function App() {
               }`}
             >
               <Icon className="h-4 w-4" />
-              <span className="truncate max-w-[48px]">{item.mobileLabel}</span>
+              <span className="truncate max-w-[54px]">{item.mobileLabel}</span>
             </button>
           );
         })}

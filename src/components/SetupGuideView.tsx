@@ -172,6 +172,7 @@ export const SetupGuideView: React.FC<SetupGuideViewProps> = ({
           <code className="font-mono text-xs">CalendarEvents</code>,{' '}
           <code className="font-mono text-xs">YearlyProjects</code>,{' '}
           <code className="font-mono text-xs">BrainDump</code>,{' '}
+          <code className="font-mono text-xs">StaffProfiles</code>,{' '}
           <code className="font-mono text-xs">Settings</code>, and{' '}
           <code className="font-mono text-xs">EmailLog</code> tabs.
         </>

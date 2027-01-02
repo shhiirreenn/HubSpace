@@ -61,6 +61,36 @@ var SHEET_SCHEMAS = {
     'createdAt',
     'updatedAt',
   ],
+  StaffProfiles: [
+    'id',
+    'departmentId',
+    'departmentName',
+    'name',
+    'role',
+    'adopterType',
+    'teachHrs',
+    'devHrs',
+    'committeesJson',
+    'customCommsJson',
+    'cluster',
+    'adhoc',
+    'strengthsJson',
+    'interests',
+    'emerging',
+    'winsJson',
+    'challenge',
+    'devRes',
+    'connector',
+    'externalTie',
+    'resilience',
+    'autoPref',
+    'netBreadth',
+    'task',
+    'rationale',
+    'vroomChoice',
+    'createdAt',
+    'updatedAt',
+  ],
   Settings: ['key', 'value', 'updatedAt'],
   EmailLog: ['id', 'type', 'to', 'subject', 'status', 'note', 'sentAt'],
 };
@@ -276,6 +306,7 @@ function doGet(e) {
         calendarEvents: readSheetObjects_(ss, 'CalendarEvents'),
         yearlyProjects: readSheetObjects_(ss, 'YearlyProjects'),
         brainDump: readSheetObjects_(ss, 'BrainDump'),
+        staffProfiles: readSheetObjects_(ss, 'StaffProfiles'),
         settings: readSheetObjects_(ss, 'Settings'),
         emailHistory: readSheetObjects_(ss, 'EmailLog'),
       },
@@ -360,6 +391,51 @@ function doPost(e) {
         writeSheetObjects_(ss, 'YearlyProjects', normalizedProjects);
       }
       if (data.brainDump) writeSheetObjects_(ss, 'BrainDump', data.brainDump);
+      if (data.staffProfiles) {
+        var normalizedStaff = data.staffProfiles.map(function (s) {
+          return {
+            id: s.id,
+            departmentId: s.departmentId || 'dept-a',
+            departmentName: resolveIncomingDeptName_(s.departmentId, s.departmentName),
+            name: s.name || '',
+            role: s.role || '',
+            adopterType: s.adopterType || 'early_maj',
+            teachHrs: s.teachHrs !== undefined && s.teachHrs !== '' ? Number(s.teachHrs) : 20,
+            devHrs: s.devHrs !== undefined && s.devHrs !== '' ? Number(s.devHrs) : 1,
+            committeesJson:
+              typeof s.committees === 'string'
+                ? s.committees
+                : JSON.stringify(s.committees || []),
+            customCommsJson:
+              typeof s.customComms === 'string'
+                ? s.customComms
+                : JSON.stringify(s.customComms || []),
+            cluster: s.cluster || '',
+            adhoc: s.adhoc || '',
+            strengthsJson:
+              typeof s.strengths === 'string'
+                ? s.strengths
+                : JSON.stringify(s.strengths || []),
+            interests: s.interests || '',
+            emerging: s.emerging || '',
+            winsJson:
+              typeof s.wins === 'string' ? s.wins : JSON.stringify(s.wins || []),
+            challenge: s.challenge || '',
+            devRes: s.devRes || '',
+            connector: s.connector === 'yes' ? 'yes' : 'no',
+            externalTie: s.externalTie || '',
+            resilience: s.resilience !== undefined && s.resilience !== '' ? Number(s.resilience) : 3,
+            autoPref: s.autoPref !== undefined && s.autoPref !== '' ? Number(s.autoPref) : 3,
+            netBreadth: s.netBreadth !== undefined && s.netBreadth !== '' ? Number(s.netBreadth) : 3,
+            task: s.task || '',
+            rationale: s.rationale || '',
+            vroomChoice: s.vroomChoice || 'CII',
+            createdAt: s.createdAt || new Date().toISOString(),
+            updatedAt: s.updatedAt || new Date().toISOString(),
+          };
+        });
+        writeSheetObjects_(ss, 'StaffProfiles', normalizedStaff);
+      }
       if (data.settings) {
         var settingsToWrite = data.settings.slice();
         var hasDeptNamesSetting = false;
