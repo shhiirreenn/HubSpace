@@ -232,7 +232,7 @@ export const StaffDepartmentView: React.FC<StaffDepartmentViewProps> = ({
           </div>
           <div className="rounded-lg border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/60">
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
-              Challenge w/o Resource
+              Challenge w/o Support
             </div>
             <div
               className={`mt-0.5 font-mono text-lg font-semibold tabular-nums ${
@@ -261,7 +261,7 @@ export const StaffDepartmentView: React.FC<StaffDepartmentViewProps> = ({
                 <th className="py-2.5 px-3">Wins / Impact</th>
                 <th className="py-2.5 px-3">Load</th>
                 <th className="py-2.5 px-3">Current Challenge</th>
-                <th className="py-2.5 px-3">Dev Resource</th>
+                <th className="py-2.5 px-3">Support Needed</th>
                 <th className="py-2.5 pl-3">Delegated Focus</th>
               </tr>
             </thead>

@@ -220,12 +220,12 @@ export const STAFF_REFLECT_PROMPTS: Record<
       'Consistent, specific win logs both sustain day-to-day motivation and build rich evidence for year-end reviews.',
   },
   challenge: {
-    title: 'Challenge ↔ Development Resource Fit',
+    title: 'Challenge ↔ Support Needed Fit',
     intro:
-      'These two fields should connect directly — the development resource named should actually move the stated challenge, not just be a generic PD item.',
+      'These two fields should connect directly — the support you name should actually move the stated challenge, not just be a generic PD item.',
     questions: [
       [
-        '1. Does the resource address the challenge?',
+        '1. Does the support actually address the challenge?',
         'Or is it a generic answer ("more PD", "a course") that does not touch the real bottleneck?',
       ],
       [
@@ -238,7 +238,7 @@ export const STAFF_REFLECT_PROMPTS: Record<
       ],
     ],
     takeaway:
-      'Verify the challenge and resource genuinely map to each other before finalising a delegation plan.',
+      'Verify the challenge and support genuinely map to each other before finalising a delegation plan.',
   },
   delegation: {
     title: 'Tailored Delegation & Vroom-Yetton Fit',

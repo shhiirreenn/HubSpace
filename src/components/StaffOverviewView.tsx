@@ -1391,7 +1391,7 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
                           <div>
                             <div className="flex items-center gap-2">
                               <span className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                                Current Challenge &amp; Development Resources Needed
+                                Current Challenge &amp; Support Needed
                               </span>
                               <ReflectToggle
                                 prompt={STAFF_REFLECT_PROMPTS.challenge}
@@ -1421,7 +1421,7 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
                                 onChange={(e) =>
                                   onUpdateStaff(member.id, { devRes: e.target.value })
                                 }
-                                placeholder="Development resource / support needed (e.g. peer coaching, PLC, workshop...)"
+                                placeholder="Support needed (e.g. peer coaching, mentoring, PLC, workshop, check-ins...)"
                                 className="w-full rounded-lg border border-slate-200 bg-white p-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                               />
                             </div>
