@@ -766,8 +766,8 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
                   <strong>Avg Readiness</strong> is the department average.
                 </p>
                 <p className="mt-1 text-teal-700 dark:text-teal-400">
-                  Tip: Tap any teacher card in Diagnosis → <strong>View Score Audit</strong> to see
-                  the exact ✓ / ✗ checklist.
+                  Tip: Click any staff member in Diagnosis → <strong>View Score Audit</strong> to
+                  see the exact ✓ / ✗ checklist.
                 </p>
               </div>
             </div>
@@ -1575,7 +1575,11 @@ export const StaffOverviewView: React.FC<StaffOverviewViewProps> = ({
 
       {/* Sub-tab 3: Delegation Diagnosis & Matrix */}
       {subTab === 'diagnosis' && (
-        <StaffDiagnosisView staff={deptScopedStaff} scopeLabel={scopeLabel} />
+        <StaffDiagnosisView
+          staff={deptScopedStaff}
+          scopeLabel={scopeLabel}
+          onSelectStaffToEdit={jumpToStaffProfile}
+        />
       )}
 
       {/* Add Staff Modal */}
